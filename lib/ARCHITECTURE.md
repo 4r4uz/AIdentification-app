@@ -21,6 +21,10 @@ lib/
 │   ├── features/
 │   └── widgets/
 │
+├── shared/
+│   └── ai/
+│       └── services/
+│
 ├── web/
 │   ├── main.dart
 │   ├── app/
@@ -37,8 +41,8 @@ lib/
 ```
 
 No se deben crear archivos Dart directamente en `lib/`. Las raíces de código
-actuales son `lib/mobile/`, `lib/web/` y `lib/supabase/`. Este archivo es
-documentación y es la excepción.
+actuales son `lib/mobile/`, `lib/shared/`, `lib/web/` y `lib/supabase/`. Este
+archivo es documentación y es la excepción.
 
 La carpeta `web/` ubicada en la raíz del repositorio contiene la configuración
 de Flutter para la plataforma Web. No es el lugar donde se implementa el panel;
@@ -93,7 +97,7 @@ Contiene la composición de la aplicación móvil:
 Organiza las funcionalidades móviles por dominio:
 
 - `auth/`: login, registro, modelos y servicios de autenticación.
-- `camera/`: cámara, detección, modelos ONNX y resultados.
+- `camera/`: cámara, captura y resultados.
 - `gallery/`: catálogo y datos de especies.
 - `home/`: pantalla inicial.
 - `profile/`: perfil, configuración y estadísticas del usuario.
@@ -109,7 +113,18 @@ feature/
 ```
 
 No se deben mover pantallas ni servicios que dependan de cámara, sensores,
-modelos ONNX o plugins nativos al código compartido.
+permisos o plugins nativos al código compartido.
+
+### Inferencia de IA compartida
+
+`lib/shared/ai/services/` contiene el flujo portable de MegaDetector y
+SpeciesNet utilizado por Mobile y por el laboratorio Web. El controlador de
+cámara y su gestión de recursos siguen siendo propios de Mobile. La inferencia
+usa `flutter_onnxruntime`, que tiene implementaciones nativas y Web.
+
+El panel Web carga ONNX Runtime Web desde `web/index.html` y consume los mismos
+modelos de `assets/models/`. Su servicio orquesta la inferencia, pero no guarda
+detecciones en Supabase.
 
 ### `mobile/core/`
 
@@ -157,6 +172,8 @@ Contiene acceso y transformación de datos administrativos:
 
 - `lib/web/data/services/admin_service.dart`: estadísticas, usuarios, especies,
   detecciones y gamificación.
+- `lib/web/data/services/web_animal_analysis_service.dart`: orquesta el
+  redimensionado, la medición de tiempos y el análisis local del laboratorio IA.
 - `lib/web/data/models/billing_admin_page.dart`: métricas y resultados
   tipados del módulo administrativo de facturación.
 - `lib/web/data/exporters/csv_exporter.dart`: exportación de datos desde el
@@ -196,6 +213,8 @@ Contiene la interfaz del panel:
   administradores.
 - `lib/web/presentation/screens/admin_dashboard_screen.dart`: dashboard y
   módulos administrativos.
+- `lib/web/presentation/screens/animal_analysis_screen.dart`: laboratorio Web
+  para analizar imágenes sin persistir detecciones.
 - `lib/web/presentation/screens/parts/`: componentes internos del shell y las
   pestañas administrativas. Se mantienen como `part` del dashboard mientras
   conservan dependencias privadas compartidas.
@@ -231,7 +250,6 @@ Incluye dependencias relacionadas con:
 
 - cámara;
 - selección de imágenes;
-- modelos ONNX;
 - geolocalización;
 - permisos;
 - almacenamiento o rutas nativas;
@@ -241,8 +259,8 @@ Estas dependencias no deben importarse desde `lib/web/`.
 
 ### `web-only`
 
-Incluye dependencias utilizadas actualmente por el panel, como los gráficos
-de `fl_chart`.
+Incluye dependencias utilizadas únicamente por el panel, como los gráficos
+de `fl_chart` y la zona de carga de archivos `flutter_dropzone`.
 
 El código que utiliza APIs del navegador debe permanecer dentro de `lib/web/`.
 
@@ -253,6 +271,8 @@ Incluye dependencias compatibles con ambas entradas, como:
 - Flutter;
 - Supabase;
 - HTTP;
+- inferencia compartida con `flutter_onnxruntime`;
+- procesamiento de imágenes con `image`;
 - variables de entorno;
 - utilidades compartibles.
 
@@ -288,16 +308,18 @@ de servicio y de proveedores permanecen exclusivamente en el backend.
    móviles.
 5. Mobile y Web deben importar la infraestructura común desde `lib/supabase/`.
 6. El código que use `dart:html` debe permanecer en `lib/web/`.
-7. El código que use cámara, ONNX, sensores, permisos o plugins nativos debe
-   permanecer en `lib/mobile/`.
+7. El código que use cámara, sensores, permisos o plugins nativos debe
+   permanecer en `lib/mobile/`. La inferencia ONNX portable puede estar en
+   `lib/shared/ai/services/` cuando se use en ambas aplicaciones.
 8. Las consultas específicas deben permanecer en el servicio de datos de la
    aplicación que las necesita.
 9. Los modelos, servicios y widgets nuevos deben colocarse en la aplicación
    que los consume. Los widgets comunes de Mobile van en `mobile/widgets/`;
-   no deben llamarse `shared` porque no se comparten con Web.
+   la inferencia portable compartida es la excepción y va en `shared/ai/`.
 10. Los imports deben usar la ruta de la aplicación correspondiente:
-    `/mobile/...` para Mobile, `/supabase/...` para infraestructura común y
-    rutas relativas dentro de `web/` para Web.
+    `/mobile/...` para Mobile, `/shared/...` para inferencia compartida,
+    `/supabase/...` para infraestructura común y rutas relativas dentro de
+    `web/` para Web.
 11. Las consultas de facturación del panel deben pasar por la función
     administrativa de Supabase; la aplicación Web no debe leer las tablas de
     pagos directamente ni ejecutar cobros hasta elegir un proveedor.
@@ -310,7 +332,8 @@ Antes de crear un archivo, identificar su responsabilidad:
 |---|---|
 | Inicia o configura la aplicación móvil | `lib/mobile/app/` |
 | Es una pantalla o widget móvil | `lib/mobile/features/` |
-| Usa cámara, ONNX, sensores o plugins nativos | `lib/mobile/features/` |
+| Usa cámara, sensores, permisos o plugins nativos | `lib/mobile/features/` |
+| Es inferencia ONNX portable usada por Mobile y Web | `lib/shared/ai/services/` |
 | Es infraestructura propia de Mobile | `lib/mobile/core/` |
 | Es un widget común de Mobile | `lib/mobile/widgets/` |
 | Es cliente, configuración o utilidad general de Supabase | `lib/supabase/` |

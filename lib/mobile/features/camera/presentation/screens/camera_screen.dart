@@ -2,76 +2,53 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:image/image.dart' as img;
 
 import '/mobile/core/service_locator.dart';
 import '/mobile/features/camera/presentation/widgets/camera_widget.dart';
-import '/mobile/features/camera/data/services/local_classifier_service.dart';
-import '/mobile/features/camera/data/services/mega_detector_service.dart';
-import '/mobile/features/camera/data/services/animal_identification_service.dart';
+import '/mobile/features/camera/presentation/providers/camera_ai_provider.dart';
 import '/mobile/features/gallery/data/models/species_model.dart';
 import '/mobile/core/theme/colors.dart';
 import '/mobile/features/camera/presentation/screens/result_screen.dart';
 
-/// Pantalla principal de la cámara con detección e identificación de animales.
+/// Coordina capturas, resultados y persistencia de identificaciones.
 ///
-/// Gestiona el ciclo de vida de la cámara, la inicialización de los modelos de IA,
-/// el procesamiento de imágenes capturadas y la navegación a la pantalla de resultados.
-///
-/// La pantalla maneja estados de inicialización, procesamiento y errores de manera
-/// segura, evitando operaciones concurrentes y fugas de recursos.
-class CameraScreen extends StatefulWidget {
+/// El widget de cámara posee el controlador nativo; Riverpod gestiona la sesión
+/// de MegaDetector y SpeciesNet.
+class CameraScreen extends ConsumerStatefulWidget {
   final bool isActive;
 
   const CameraScreen({super.key, required this.isActive});
 
   @override
-  State<CameraScreen> createState() => _CameraScreenState();
+  ConsumerState<CameraScreen> createState() => _CameraScreenState();
 }
 
-class _CameraScreenState extends State<CameraScreen> {
+class _CameraScreenState extends ConsumerState<CameraScreen> {
   final _detectionService = ServiceLocator.detection;
   final _authService = ServiceLocator.auth;
   final _speciesService = ServiceLocator.species;
-  final megaDetectorService = MegaDetectorService();
-  final localClassifierService = LocalClassifierService();
-  late final AnimalIdentificationService _animalIdentificationService =
-      AnimalIdentificationService(
-        megaDetectorService: megaDetectorService,
-        localClassifierService: localClassifierService,
-      );
 
   bool _isProcessing = false;
   String _processingMessage = 'Detectando animal...';
-  bool _isDetectorReady = false;
-  bool _isDetectorInitializing = false;
-  String? _detectorError;
-  Future<void>? _detectorInitialization;
-  Future<void>? _aiDisposal;
-  Completer<void>? _inferenceCompletion;
-
-  // Bloqueo para evitar doble liberación de modelos de IA.
-  bool _isReleasingAI = false;
-
-  // Bloqueo para evitar procesamiento concurrente de la IA
-  bool _isProcessingWithAI = false;
 
   @override
   void initState() {
     super.initState();
-    if (widget.isActive) unawaited(_initializeDetector());
+    if (widget.isActive) {
+      unawaited(ref.read(cameraAiProvider.notifier).activate());
+    }
   }
 
   @override
   void didUpdateWidget(covariant CameraScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.isActive && !widget.isActive) {
-      _isReleasingAI = true;
-      unawaited(_releaseAIWhenIdle());
+      unawaited(ref.read(cameraAiProvider.notifier).deactivate());
     } else if (!oldWidget.isActive && widget.isActive) {
-      _isReleasingAI = false;
-      unawaited(_initializeDetector());
+      unawaited(ref.read(cameraAiProvider.notifier).activate());
     }
   }
 
@@ -80,109 +57,13 @@ class _CameraScreenState extends State<CameraScreen> {
     debugPrint('CameraScreen: cámara lista; MegaDetector ya está cargado');
   }
 
-  Future<void> _initializeDetector() async {
-    final disposal = _aiDisposal;
-    if (disposal != null) await disposal;
-    if (!mounted || !widget.isActive) return;
-    if (_animalIdentificationService.isDetectorLoaded) {
-      if (!_isDetectorReady) {
-        setState(() => _isDetectorReady = true);
-      }
-      return;
-    }
-    final initialization = _detectorInitialization;
-    if (initialization != null) {
-      await initialization;
-      return;
-    }
-
-    final future = _initializeDetectorInternal();
-    _detectorInitialization = future;
-    try {
-      await future;
-    } finally {
-      if (identical(_detectorInitialization, future)) {
-        _detectorInitialization = null;
-      }
-    }
-  }
-
-  Future<void> _initializeDetectorInternal() async {
-    if (!mounted || !widget.isActive) return;
-    _isDetectorInitializing = true;
-    if (mounted) {
-      setState(() {
-        _detectorError = null;
-        _isDetectorReady = false;
-      });
-    }
-
-    try {
-      debugPrint('CameraScreen: inicializando MegaDetector');
-      await _animalIdentificationService.initializeDetector();
-      if (!mounted || !widget.isActive) return;
-      debugPrint('CameraScreen: MegaDetector listo');
-      setState(() => _isDetectorReady = true);
-    } catch (error) {
-      debugPrint('CameraScreen: error inicializando MegaDetector: $error');
-      if (mounted) setState(() => _detectorError = error.toString());
-    } finally {
-      _isDetectorInitializing = false;
-    }
-  }
-
-  @override
-  void dispose() {
-    // ✅ Solo liberar IA una vez
-    if (!_isReleasingAI) {
-      _isReleasingAI = true;
-      unawaited(_releaseAIWhenIdle());
-    }
-    super.dispose();
-  }
-
-  Future<void> _releaseAIWhenIdle() async {
-    final existingDisposal = _aiDisposal;
-    if (existingDisposal != null) {
-      await existingDisposal;
-      return;
-    }
-
-    final disposal = _releaseAIInternal().catchError((Object error) {
-      debugPrint('CameraScreen: error liberando modelos IA: $error');
-    });
-    _aiDisposal = disposal;
-    try {
-      await disposal;
-    } finally {
-      if (identical(_aiDisposal, disposal)) _aiDisposal = null;
-    }
-  }
-
-  Future<void> _releaseAIInternal() async {
-    final inference = _inferenceCompletion;
-    if (inference != null) await inference.future;
-    await _detectorInitialization;
-
-    if (mounted && widget.isActive) return;
-
-    await _animalIdentificationService.dispose();
-    if (mounted && !widget.isActive) {
-      setState(() {
-        _isDetectorReady = false;
-        _detectorError = null;
-      });
-      debugPrint('CameraScreen: modelos IA liberados al ocultar la pestaña');
-    }
-  }
-
   Future<void> _onImageCaptured(File imageFile) async {
-    // ✅ Bloqueo para evitar re-entrada durante procesamiento
-    if (_isProcessing || _isProcessingWithAI) return;
-    if (!_isDetectorReady) {
+    if (_isProcessing) return;
+    final aiState = ref.read(cameraAiProvider);
+    if (!aiState.isDetectorReady) {
       _showError(
-        _detectorError ??
-            (_isDetectorInitializing
+        aiState.error ??
+            (aiState.isInitializing
                 ? 'MegaDetector todavía se está cargando.'
                 : 'MegaDetector no está disponible.'),
       );
@@ -193,7 +74,6 @@ class _CameraScreenState extends State<CameraScreen> {
       _isProcessing = true;
       _processingMessage = 'Detectando animal...';
     });
-    _isProcessingWithAI = true;
 
     try {
       final bytes = await imageFile.readAsBytes();
@@ -213,23 +93,15 @@ class _CameraScreenState extends State<CameraScreen> {
         'orientada=${image.width}x${image.height}; '
         'decodificacion=${decodingStopwatch.elapsedMilliseconds} ms',
       );
-      final inference = Completer<void>();
-      _inferenceCompletion = inference;
-      final Map<String, dynamic> result;
-      try {
-        result = await _animalIdentificationService.identifyAnimal(
-          image,
-          onClassifierStarted: () {
-            if (!mounted) return;
-            setState(() => _processingMessage = 'Clasificando animal...');
-          },
-        );
-      } finally {
-        inference.complete();
-        if (identical(_inferenceCompletion, inference)) {
-          _inferenceCompletion = null;
-        }
-      }
+      final result = await ref
+          .read(cameraAiProvider.notifier)
+          .identifyAnimal(
+            image,
+            onClassifierStarted: () {
+              if (!mounted) return;
+              setState(() => _processingMessage = 'Clasificando animal...');
+            },
+          );
       debugPrint(
         '[CameraScreen] Inferencia completada: '
         'status=${result['status']}, label=${result['label']}, '
@@ -255,7 +127,6 @@ class _CameraScreenState extends State<CameraScreen> {
       _showError(error.toString());
     } finally {
       if (mounted) setState(() => _isProcessing = false);
-      _isProcessingWithAI = false;
     }
   }
 
@@ -348,27 +219,28 @@ class _CameraScreenState extends State<CameraScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final aiState = ref.watch(cameraAiProvider);
     return Scaffold(
       backgroundColor: Colors.black,
       body: Stack(
         children: [
           Positioned.fill(
             child: CameraWidget(
-              isActive: widget.isActive && _isDetectorReady,
+              isActive: widget.isActive && aiState.isDetectorReady,
               onImageCaptured: _onImageCaptured,
               onCameraReady: _onCameraReady,
             ),
           ),
-          if (widget.isActive && !_isDetectorReady && !_isProcessing)
-            _buildDetectorStatus(),
+          if (widget.isActive && !aiState.isDetectorReady && !_isProcessing)
+            _buildDetectorStatus(aiState),
           if (_isProcessing) _buildProcessingDialog(),
         ],
       ),
     );
   }
 
-  Widget _buildDetectorStatus() {
-    final error = _detectorError;
+  Widget _buildDetectorStatus(CameraAiState aiState) {
+    final error = aiState.error;
     return Center(
       child: Material(
         color: Colors.transparent,
@@ -415,9 +287,11 @@ class _CameraScreenState extends State<CameraScreen> {
                 ),
                 const SizedBox(height: 16),
                 FilledButton(
-                  onPressed: _isDetectorInitializing
+                  onPressed: aiState.isInitializing
                       ? null
-                      : () => unawaited(_initializeDetector()),
+                      : () => unawaited(
+                          ref.read(cameraAiProvider.notifier).activate(),
+                        ),
                   child: const Text('Reintentar'),
                 ),
               ],

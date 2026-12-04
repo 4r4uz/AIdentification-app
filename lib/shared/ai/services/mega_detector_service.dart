@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -22,9 +21,11 @@ class MegaDetection {
 }
 
 class MegaDetectorService {
-  static const String _modelAsset = 'assets/models/MDV6-yolov10-e-1280.onnx';
+  static const String _modelAsset = kIsWeb
+      ? 'assets/assets/models/MDV6-yolov10-c.onnx'
+      : 'assets/models/MDV6-yolov10-c.onnx';
 
-  static const int _inputSize = 1280;
+  static const int _inputSize = 640;
 
   static const int _classCount = 3;
   static const int _rawFeatureCount = 4 + _classCount;
@@ -71,15 +72,17 @@ class MegaDetectorService {
   Future<void> _initializeInternal() async {
     OrtSession? session;
     final stopwatch = Stopwatch()..start();
+    final isAndroid =
+        !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
     try {
       debugPrint('[MegaDetector] Cargando modelo ONNX desde $_modelAsset');
       session = await _ort.createSessionFromAsset(
         _modelAsset,
         options: OrtSessionOptions(
-          intraOpNumThreads: Platform.isAndroid ? 2 : 4,
+          intraOpNumThreads: kIsWeb ? 1 : (isAndroid ? 2 : 4),
           providers: [OrtProvider.CPU],
-          useArena: !Platform.isAndroid,
+          useArena: !isAndroid,
         ),
       );
 
@@ -93,8 +96,7 @@ class MegaDetectorService {
           .map((dimension) => (dimension as num).toInt())
           .toList();
 
-      // El modelo V6 YOLOv10-e exportado debe producir
-      // una salida equivalente a [1, 7, 33600].
+      // El modelo V6 YOLOv10-c exportado produce [1, 7, 8400].
       final layout = _getFeatureLayout(shape);
 
       if (layout.$1 != _rawFeatureCount) {

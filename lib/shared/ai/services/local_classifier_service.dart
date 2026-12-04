@@ -1,13 +1,16 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image/image.dart' as img;
 import 'package:flutter_onnxruntime/flutter_onnxruntime.dart';
 
 class LocalClassifierService {
-  static const String _modelAsset = 'assets/models/speciesnet_fp32.onnx';
+  static const String _modelAsset = kIsWeb
+      ? 'assets/assets/models/speciesnet_fp32.onnx'
+      : 'assets/models/speciesnet_fp32.onnx';
 
   static const String _labelsAsset = 'assets/models/labels.txt';
 
@@ -62,7 +65,7 @@ class LocalClassifierService {
       _session = await _ort.createSessionFromAsset(
         _modelAsset,
         options: OrtSessionOptions(
-          intraOpNumThreads: 4,
+          intraOpNumThreads: kIsWeb ? 1 : 4,
           providers: [OrtProvider.CPU],
         ),
       );

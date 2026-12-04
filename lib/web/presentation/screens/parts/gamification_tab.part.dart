@@ -23,6 +23,7 @@ class _GamificationTabState extends State<_GamificationTab> {
   int _achievementPage = 0;
   int _triviaPage = 0;
   String _difficulty = 'Todas';
+  String _triviaStatus = 'Todas';
   Timer? _achievementDebounce;
   Timer? _triviaDebounce;
 
@@ -60,8 +61,120 @@ class _GamificationTabState extends State<_GamificationTab> {
         pageSize: _pageSize,
         search: _triviaSearchController.text.trim(),
         difficulty: _difficulty,
+        isActive: switch (_triviaStatus) {
+          'Activas' => true,
+          'Desactivadas' => false,
+          _ => null,
+        },
       );
     });
+  }
+
+  Future<void> _editTrivia([Map<String, dynamic>? trivia]) async {
+    final payload = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (_) => _TriviaEditorDialog(trivia: trivia),
+    );
+    if (payload == null || !mounted) return;
+
+    try {
+      if (trivia == null) {
+        await widget.adminService.createTrivia(payload);
+      } else {
+        final id = (trivia['id'] as num).toInt();
+        await widget.adminService.updateTrivia(id, payload);
+      }
+      if (!mounted) return;
+      _triviaPage = 0;
+      _reloadTrivias();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            trivia == null
+                ? 'Pregunta creada correctamente.'
+                : 'Pregunta actualizada correctamente.',
+          ),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('No se pudo guardar la pregunta: $error')),
+      );
+    }
+  }
+
+  Future<void> _setTriviaActive(
+    Map<String, dynamic> trivia,
+    bool isActive,
+  ) async {
+    try {
+      await widget.adminService.setTriviaActive(
+        (trivia['id'] as num).toInt(),
+        isActive,
+      );
+      if (!mounted) return;
+      _reloadTrivias();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            isActive
+                ? 'Pregunta activada y disponible en Mobile.'
+                : 'Pregunta desactivada y retirada de Mobile.',
+          ),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('No se pudo cambiar el estado: $error')),
+      );
+    }
+  }
+
+  Future<void> _deleteTrivia(Map<String, dynamic> trivia) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        title: const Text(
+          'Eliminar pregunta',
+          style: TextStyle(color: AppColors.textPrimary),
+        ),
+        content: const Text(
+          'Esta acción es permanente. ¿Quieres eliminar esta pregunta?',
+          style: TextStyle(color: AppColors.textSecondary),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancelar'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text(
+              'Eliminar',
+              style: TextStyle(color: AppColors.error),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    try {
+      await widget.adminService.deleteTrivia((trivia['id'] as num).toInt());
+      if (!mounted) return;
+      _reloadTrivias();
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Pregunta eliminada.')));
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('No se pudo eliminar la pregunta: $error')),
+      );
+    }
   }
 
   Widget _pageTabs({
@@ -246,7 +359,25 @@ class _GamificationTabState extends State<_GamificationTab> {
               },
             ),
             const SizedBox(height: 24),
-            Text('Preguntas de Trivias', style: AppTheme.headingStyle()),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Preguntas de Trivia',
+                    style: AppTheme.headingStyle(),
+                  ),
+                ),
+                ElevatedButton.icon(
+                  onPressed: () => _editTrivia(),
+                  icon: const Icon(Icons.add, size: 18),
+                  label: const Text('Nueva pregunta'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.black,
+                  ),
+                ),
+              ],
+            ),
             const SizedBox(height: 12),
             Row(
               children: [
@@ -291,6 +422,29 @@ class _GamificationTabState extends State<_GamificationTab> {
                     onChanged: (value) {
                       if (value != null) {
                         _difficulty = value;
+                        _triviaPage = 0;
+                        _reloadTrivias();
+                      }
+                    },
+                  ),
+                ),
+                const SizedBox(width: 8),
+                DropdownButtonHideUnderline(
+                  child: DropdownButton<String>(
+                    value: _triviaStatus,
+                    dropdownColor: AppColors.surfaceElevated,
+                    style: const TextStyle(color: AppColors.textPrimary),
+                    items: const [
+                      DropdownMenuItem(value: 'Todas', child: Text('Todos')),
+                      DropdownMenuItem(value: 'Activas', child: Text('Activas')),
+                      DropdownMenuItem(
+                        value: 'Desactivadas',
+                        child: Text('Desactivadas'),
+                      ),
+                    ],
+                    onChanged: (value) {
+                      if (value != null) {
+                        _triviaStatus = value;
                         _triviaPage = 0;
                         _reloadTrivias();
                       }
@@ -349,29 +503,105 @@ class _GamificationTabState extends State<_GamificationTab> {
                             const Divider(color: AppColors.divider, height: 1),
                         itemBuilder: (context, index) {
                           final trivia = page.items[index];
+                          final options = trivia['options'] is List
+                              ? List<String>.from(trivia['options'] as List)
+                              : const <String>[];
+                          final correctIndex =
+                              (trivia['correct_answer'] as num?)?.toInt() ?? -1;
+                          final correctOption =
+                              correctIndex >= 0 && correctIndex < options.length
+                              ? options[correctIndex]
+                              : null;
+                          final isActive = trivia['is_active'] != false;
                           return ListTile(
                             dense: true,
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 4,
+                            ),
                             title: Text(
                               trivia['question']?.toString() ?? '',
-                              style: const TextStyle(
-                                color: AppColors.textPrimary,
+                              style: TextStyle(
+                                color: isActive
+                                    ? AppColors.textPrimary
+                                    : AppColors.textSecondary,
                                 fontWeight: FontWeight.w600,
                                 fontSize: 13,
                               ),
                             ),
-                            subtitle: Text(
-                              'Categoría: ${trivia['category'] ?? 'General'} · Dificultad: ${trivia['difficulty'] ?? 'facil'}',
-                              style: const TextStyle(
-                                color: AppColors.textSecondary,
-                                fontSize: 12,
+                            subtitle: Padding(
+                              padding: const EdgeInsets.only(top: 5),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Categoría: ${trivia['category'] ?? 'General'} · ${trivia['difficulty'] ?? 'facil'} · ${options.length} opciones',
+                                    style: const TextStyle(
+                                      color: AppColors.textSecondary,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                  if (correctOption != null)
+                                    Text(
+                                      'Correcta: $correctOption',
+                                      style: const TextStyle(
+                                        color: AppColors.primary,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                ],
                               ),
                             ),
-                            trailing: Text(
-                              '+${trivia['points'] ?? 10} pts',
-                              style: const TextStyle(
-                                color: AppColors.primary,
-                                fontWeight: FontWeight.bold,
-                              ),
+                            leading: Icon(
+                              isActive
+                                  ? Icons.quiz_outlined
+                                  : Icons.do_not_disturb_on_outlined,
+                              color: isActive
+                                  ? AppColors.primary
+                                  : AppColors.textSecondary,
+                            ),
+                            trailing: Wrap(
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              spacing: 4,
+                              children: [
+                                Text(
+                                  '+${trivia['points'] ?? 10} pts',
+                                  style: const TextStyle(
+                                    color: AppColors.primary,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                                IconButton(
+                                  tooltip: 'Editar pregunta',
+                                  onPressed: () => _editTrivia(trivia),
+                                  icon: const Icon(
+                                    Icons.edit_outlined,
+                                    color: AppColors.textSecondary,
+                                  ),
+                                ),
+                                Switch.adaptive(
+                                  value: isActive,
+                                  activeTrackColor: AppColors.primary,
+                                  onChanged: (value) =>
+                                      _setTriviaActive(trivia, value),
+                                ),
+                                PopupMenuButton<String>(
+                                  tooltip: 'Más acciones',
+                                  onSelected: (action) {
+                                    if (action == 'delete') {
+                                      _deleteTrivia(trivia);
+                                    }
+                                  },
+                                  itemBuilder: (context) => const [
+                                    PopupMenuItem(
+                                      value: 'delete',
+                                      child: Text('Eliminar'),
+                                    ),
+                                  ],
+                                ),
+                              ],
                             ),
                           );
                         },

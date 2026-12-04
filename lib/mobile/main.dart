@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '/mobile/app/app.dart';
 import '/supabase/bootstrap.dart';
@@ -8,5 +9,5 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await bootstrap();
   await ThemeController.load();
-  runApp(const AnimalPediaApp());
+  runApp(const ProviderScope(child: AnimalPediaApp()));
 }

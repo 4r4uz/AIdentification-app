@@ -13,6 +13,7 @@ import '../widgets/confidence_chip.dart';
 import '../widgets/detection_thumbnail.dart';
 import '../widgets/filter_bar.dart';
 import '../widgets/profile_avatar.dart';
+import 'animal_analysis_screen.dart';
 import 'admin_login_screen.dart';
 import '../../data/exporters/csv_exporter.dart';
 import '../providers/admin_dashboard_provider.dart';
@@ -24,6 +25,7 @@ part 'parts/species_tab.part.dart';
 part 'parts/users_tab.part.dart';
 part 'parts/common_widgets.part.dart';
 part 'parts/gamification_tab.part.dart';
+part 'parts/trivia_editor_dialog.part.dart';
 part 'parts/billing_tab.part.dart';
 
 class AdminDashboardScreen extends StatefulWidget {
@@ -63,6 +65,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         break;
       case AdminTab.detections:
         _loadDetections();
+        break;
+      case AdminTab.animalAnalysis:
         break;
       case AdminTab.species:
         _loadSpecies();
@@ -768,6 +772,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         return 'Dashboard';
       case AdminTab.detections:
         return 'Avistamientos';
+      case AdminTab.animalAnalysis:
+        return 'Laboratorio IA';
       case AdminTab.species:
         return 'Especies';
       case AdminTab.gamification:
@@ -779,6 +785,17 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     }
   }
 
+  void _selectTab(AdminDashboardProvider provider, AdminTab tab) {
+    provider.selectTab(tab);
+    if (tab == AdminTab.species && !provider.speciesLoaded) {
+      _loadSpecies();
+      provider.markSpeciesLoaded();
+    } else if (tab == AdminTab.users && !provider.usersLoaded) {
+      _loadUsers();
+      provider.markUsersLoaded();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return ChangeNotifierProvider(
@@ -787,7 +804,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         provider.loadAccount();
         return provider;
       },
-      
+
       child: Consumer<AdminDashboardProvider>(
         builder: (context, provider, _) {
           return Scaffold(
@@ -796,16 +813,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               children: [
                 _Sidebar(
                   selectedTab: provider.selectedTab,
-                  onSelectTab: (tab) {
-                    provider.selectTab(tab);
-                    if (tab == AdminTab.species && !provider.speciesLoaded) {
-                      _loadSpecies();
-                      provider.markSpeciesLoaded();
-                    } else if (tab == AdminTab.users && !provider.usersLoaded) {
-                      _loadUsers();
-                      provider.markUsersLoaded();
-                    }
-                  },
+                  onSelectTab: (tab) => _selectTab(provider, tab),
                 ),
                 Expanded(
                   child: Stack(
@@ -868,6 +876,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           recentDetectionsFuture: _recentDetectionsFuture,
           onViewDetail: _showDetectionDetailsDialog,
           onViewAllTap: () => provider.selectTab(AdminTab.detections),
+          onSelectTab: (tab) => _selectTab(provider, tab),
           onRetry: () => _loadAll(provider),
         );
       case AdminTab.detections:
@@ -877,6 +886,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           onDelete: _handleDeleteDetection,
           onRetry: _loadDetections,
         );
+      case AdminTab.animalAnalysis:
+        return const AnimalAnalysisScreen();
       case AdminTab.species:
         return _SpeciesTab(
           speciesFuture: _speciesFuture,

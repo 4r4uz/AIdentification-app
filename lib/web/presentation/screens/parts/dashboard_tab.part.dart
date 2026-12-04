@@ -6,6 +6,7 @@ class _DashboardTab extends StatefulWidget {
   final Future<List<Map<String, dynamic>>> recentDetectionsFuture;
   final ValueChanged<Map<String, dynamic>> onViewDetail;
   final VoidCallback onViewAllTap;
+  final ValueChanged<AdminTab> onSelectTab;
   final VoidCallback onRetry;
 
   const _DashboardTab({
@@ -14,6 +15,7 @@ class _DashboardTab extends StatefulWidget {
     required this.recentDetectionsFuture,
     required this.onViewDetail,
     required this.onViewAllTap,
+    required this.onSelectTab,
     required this.onRetry,
   });
 
@@ -57,7 +59,7 @@ class _DashboardTabState extends State<_DashboardTab> {
                   );
                 }
                 final stats = snapshot.data ?? DashboardStats.empty();
-                return _KpiRow(stats: stats);
+                return _KpiRow(stats: stats, onSelectTab: widget.onSelectTab);
               },
             ),
             const SizedBox(height: 28),
@@ -148,8 +150,9 @@ class _DashboardTabState extends State<_DashboardTab> {
 
 class _KpiRow extends StatelessWidget {
   final DashboardStats stats;
+  final ValueChanged<AdminTab> onSelectTab;
 
-  const _KpiRow({required this.stats});
+  const _KpiRow({required this.stats, required this.onSelectTab});
 
   @override
   Widget build(BuildContext context) {
@@ -166,24 +169,28 @@ class _KpiRow extends StatelessWidget {
             label: 'Total Detecciones',
             value: stats.totalDetections.toString(),
             color: AppColors.primary,
+            onTap: () => onSelectTab(AdminTab.detections),
           ),
           _KpiCard(
             icon: Icons.pets_outlined,
             label: 'Especies en Catálogo',
             value: stats.totalSpecies.toString(),
             color: AppColors.confidenceHigh,
+            onTap: () => onSelectTab(AdminTab.species),
           ),
           _KpiCard(
             icon: Icons.people_alt_outlined,
             label: 'Usuarios Registrados',
             value: stats.totalUsers.toString(),
             color: AppColors.warning,
+            onTap: () => onSelectTab(AdminTab.users),
           ),
           _KpiCard(
             icon: Icons.auto_awesome_outlined,
             label: 'Confianza Promedio IA',
             value: '${confidencePercent.toStringAsFixed(1)}%',
             color: AppColors.confidenceMedium,
+            onTap: () => onSelectTab(AdminTab.detections),
           ),
         ];
 
@@ -206,54 +213,65 @@ class _KpiCard extends StatelessWidget {
   final String label;
   final String value;
   final Color color;
+  final VoidCallback onTap;
 
   const _KpiCard({
     required this.icon,
     required this.label,
     required this.value,
     required this.color,
+    required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: AppTheme.cardPadding,
       decoration: AppTheme.cardDecoration(),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(icon, color: color, size: 22),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AppTheme.cardRadius),
+          onTap: onTap,
+          child: Padding(
+            padding: AppTheme.cardPadding,
+            child: Row(
               children: [
-                Text(
-                  value,
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
-                    fontSize: 24,
-                    fontWeight: FontWeight.bold,
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(12),
                   ),
-                  overflow: TextOverflow.ellipsis,
+                  child: Icon(icon, color: color, size: 22),
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  label,
-                  style: AppTheme.bodyStyle(),
-                  overflow: TextOverflow.ellipsis,
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        value,
+                        style: const TextStyle(
+                          color: AppColors.textPrimary,
+                          fontSize: 24,
+                          fontWeight: FontWeight.bold,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        label,
+                        style: AppTheme.bodyStyle(),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
           ),
-        ],
+        ),
       ),
     );
   }

@@ -32,6 +32,12 @@ class _Sidebar extends StatelessWidget {
               onTap: () => onSelectTab(AdminTab.detections),
             ),
             _SidebarNavItem(
+              icon: Icons.biotech_outlined,
+              label: 'Laboratorio IA',
+              isSelected: selectedTab == AdminTab.animalAnalysis,
+              onTap: () => onSelectTab(AdminTab.animalAnalysis),
+            ),
+            _SidebarNavItem(
               icon: Icons.pets_outlined,
               label: 'Especies',
               isSelected: selectedTab == AdminTab.species,

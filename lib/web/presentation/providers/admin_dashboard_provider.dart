@@ -6,6 +6,7 @@ import '../../../supabase/supabase_service.dart';
 enum AdminTab {
   dashboard,
   detections,
+  animalAnalysis,
   species,
   gamification,
   users,

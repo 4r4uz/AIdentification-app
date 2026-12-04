@@ -10,7 +10,7 @@ class AppColors {
   static const divider = Color(0xFF32104A);
 
   // Primary purple
-  static const primary = Color(0xFFA020F0);
+  static const primary = Color.fromARGB(255, 39, 201, 24);
   static const primaryLight = Color(0xFFD580FF);
   static const primaryDark = Color(0xFF7200B8);
 

@@ -55,6 +55,8 @@ class AnimalIdentificationService {
   Future<Map<String, dynamic>> identifyAnimal(
     img.Image image, {
     void Function()? onClassifierStarted,
+    void Function(String phase, Duration duration)? onPhaseDuration,
+    bool releaseDetectorAfterDetection = false,
   }) async {
     if (!isDetectorLoaded) {
       throw Exception('MegaDetector no está inicializado');
@@ -74,12 +76,18 @@ class AnimalIdentificationService {
     // --------------------------------------------------
 
     final MegaDetection? detection;
+    final detectorStopwatch = Stopwatch()..start();
     try {
       detection = await _megaDetectorService.detectAnimal(image);
     } catch (error) {
       debugPrint('AnimalIdentification: error ejecutando MegaDetector: $error');
       rethrow;
+    } finally {
+      if (releaseDetectorAfterDetection) {
+        await _megaDetectorService.dispose();
+      }
     }
+    onPhaseDuration?.call('detector', detectorStopwatch.elapsed);
 
     if (detection == null) {
       debugPrint(
@@ -138,13 +146,19 @@ class AnimalIdentificationService {
       'entra a SpeciesNet',
     );
     onClassifierStarted?.call();
+    final classifierInitializationStopwatch = Stopwatch()..start();
     await _initializeClassifier();
+    onPhaseDuration?.call(
+      'classifier_model_load',
+      classifierInitializationStopwatch.elapsed,
+    );
 
     // --------------------------------------------------
     // 3. CLASIFICACIÓN CON SPECIESNET
     // --------------------------------------------------
 
     final Map<String, dynamic> classification;
+    final classifierStopwatch = Stopwatch()..start();
     try {
       classification = await _localClassifierService.analyzeImage(
         animalCrop,
@@ -154,6 +168,7 @@ class AnimalIdentificationService {
       debugPrint('AnimalIdentification: error ejecutando SpeciesNet: $error');
       rethrow;
     }
+    onPhaseDuration?.call('classifier_inference', classifierStopwatch.elapsed);
     debugPrint(
       '[AnimalIdentification] SpeciesNet terminó: '
       'detección=${detection.confidence}, '

@@ -60,15 +60,15 @@ class AdminService {
 
     if (response.status >= 400) {
       final data = response.data;
-      final message = data is Map
-          ? data['error']?.toString()
-          : null;
+      final message = data is Map ? data['error']?.toString() : null;
       throw Exception(message ?? 'No se pudo cargar la información de pagos.');
     }
 
     final data = response.data;
     if (data is! Map) {
-      throw Exception('La respuesta de facturación no tiene un formato válido.');
+      throw Exception(
+        'La respuesta de facturación no tiene un formato válido.',
+      );
     }
     return BillingAdminPage.fromJson(Map<String, dynamic>.from(data));
   }
@@ -351,7 +351,6 @@ class AdminService {
             'No se pudo actualizar el usuario.',
       );
     }
-
   }
 
   /// Habilita o deshabilita el acceso del usuario sin eliminar su perfil.
@@ -438,6 +437,7 @@ class AdminService {
     String search = '',
     String category = '',
     String difficulty = '',
+    bool? isActive,
   }) async {
     final from = page * pageSize;
     final to = from + pageSize - 1;
@@ -456,6 +456,10 @@ class AdminService {
     if (difficulty.isNotEmpty && difficulty != 'Todas') {
       countQuery = countQuery.eq('difficulty', difficulty);
       dataQuery = dataQuery.eq('difficulty', difficulty);
+    }
+    if (isActive != null) {
+      countQuery = countQuery.eq('is_active', isActive);
+      dataQuery = dataQuery.eq('is_active', isActive);
     }
 
     final countResponse = await countQuery.count(CountOption.exact);
@@ -506,6 +510,21 @@ class AdminService {
 
   Future<void> deleteTrivia(int id) async {
     await _client.from('trivias').delete().eq('id', id);
+  }
+
+  Future<void> setTriviaActive(int id, bool isActive) async {
+    try {
+      await _client
+          .from('trivias')
+          .update({'is_active': isActive})
+          .eq('id', id);
+    } catch (error, stackTrace) {
+      debugPrint(
+        '[AdminService] Error al cambiar estado de trivia #$id: $error',
+      );
+      debugPrint('[AdminService] StackTrace: $stackTrace');
+      rethrow;
+    }
   }
 
   Future<void> createAchievement(Map<String, dynamic> data) async {
