@@ -10,7 +10,7 @@ class _Sidebar extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: 220,
-      color: AppColors.surface,
+      color: AppColors.navBackground,
       child: SafeArea(
         top: true,
         bottom: false,
@@ -18,7 +18,7 @@ class _Sidebar extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _buildLogo(),
-            const SizedBox(height: 8),
+            const SizedBox(height: 18),
             _SidebarNavItem(
               icon: Icons.dashboard_outlined,
               label: 'Dashboard',
@@ -30,6 +30,12 @@ class _Sidebar extends StatelessWidget {
               label: 'Avistamientos',
               isSelected: selectedTab == AdminTab.detections,
               onTap: () => onSelectTab(AdminTab.detections),
+            ),
+            _SidebarNavItem(
+              icon: Icons.map_outlined,
+              label: 'Mapa',
+              isSelected: selectedTab == AdminTab.map,
+              onTap: () => onSelectTab(AdminTab.map),
             ),
             _SidebarNavItem(
               icon: Icons.biotech_outlined,
@@ -69,21 +75,18 @@ class _Sidebar extends StatelessWidget {
   }
 
   Widget _buildLogo() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 18, 20, 14),
-      child: Row(
-        children: [
-          const Expanded(
-            child: Text(
-              'AnimalPedia',
-              style: TextStyle(
-                color: AppColors.textPrimary,
-                fontSize: 17,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
+    return const Padding(
+      padding: EdgeInsets.fromLTRB(18, 22, 18, 4),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: Text(
+          'AnimalPedia',
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
           ),
-        ],
+        ),
       ),
     );
   }
@@ -105,37 +108,33 @@ class _SidebarNavItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
       child: Material(
         color: isSelected
-            ? AppColors.primary.withValues(alpha: 0.12)
+            ? Colors.white.withValues(alpha: 0.13)
             : Colors.transparent,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(11),
         child: InkWell(
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(11),
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
             child: Row(
               children: [
                 Icon(
                   icon,
                   size: 19,
-                  color: isSelected
-                      ? AppColors.primary
-                      : AppColors.textSecondary,
+                  color: isSelected ? const Color(0xFFA8D9B3) : Colors.white60,
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
                     label,
                     style: TextStyle(
-                      color: isSelected
-                          ? AppColors.primary
-                          : AppColors.textSecondary,
-                      fontSize: 13.5,
+                      color: isSelected ? Colors.white : Colors.white70,
+                      fontSize: 13,
                       fontWeight: isSelected
-                          ? FontWeight.bold
+                          ? FontWeight.w600
                           : FontWeight.w500,
                     ),
                   ),
@@ -149,6 +148,93 @@ class _SidebarNavItem extends StatelessWidget {
   }
 }
 
+class _DesktopNavigation extends StatelessWidget {
+  final AdminTab selectedTab;
+  final ValueChanged<AdminTab> onSelectTab;
+
+  const _DesktopNavigation({
+    required this.selectedTab,
+    required this.onSelectTab,
+  });
+
+  static const _items = <(IconData, String, AdminTab)>[
+    (Icons.dashboard_outlined, 'Resumen', AdminTab.dashboard),
+    (Icons.travel_explore_outlined, 'Avistamientos', AdminTab.detections),
+    (Icons.map_outlined, 'Mapa', AdminTab.map),
+    (Icons.biotech_outlined, 'Análisis IA', AdminTab.animalAnalysis),
+    (Icons.pets_outlined, 'Especies', AdminTab.species),
+    (Icons.military_tech_outlined, 'Gamificación', AdminTab.gamification),
+    (Icons.people_outline, 'Usuarios', AdminTab.users),
+    (Icons.receipt_long_outlined, 'Suscripciones', AdminTab.subscriptions),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 58,
+      padding: const EdgeInsets.symmetric(horizontal: 30),
+      decoration:  BoxDecoration(
+        color: AppColors.background,
+        border: Border(bottom: BorderSide(color: AppColors.divider)),
+      ),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: _items.map((item) {
+            final selected = selectedTab == item.$3;
+            return Padding(
+              padding: const EdgeInsets.only(right: 4),
+              child: InkWell(
+                onTap: () => onSelectTab(item.$3),
+                borderRadius: BorderRadius.circular(8),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 140),
+                  height: 58,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  decoration: BoxDecoration(
+                    border: Border(
+                      bottom: BorderSide(
+                        color: selected
+                            ? AppColors.primary
+                            : Colors.transparent,
+                        width: 2,
+                      ),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        item.$1,
+                        size: 17,
+                        color: selected
+                            ? AppColors.primary
+                            : AppColors.textSecondary,
+                      ),
+                      const SizedBox(width: 7),
+                      Text(
+                        item.$2,
+                        style: TextStyle(
+                          color: selected
+                              ? AppColors.primary
+                              : AppColors.textSecondary,
+                          fontSize: 12,
+                          fontWeight: selected
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          }).toList(),
+        ),
+      ),
+    );
+  }
+}
+
 class _TopBar extends StatelessWidget {
   final String title;
   final String? accountName;
@@ -156,6 +242,11 @@ class _TopBar extends StatelessWidget {
   final String? avatarUrl;
   final VoidCallback onAccount;
   final VoidCallback onLogout;
+  final bool showMenu;
+  final bool serviceHealthy;
+  final bool checkingService;
+  final Duration? serviceLatency;
+  final VoidCallback onRefreshService;
 
   const _TopBar({
     required this.title,
@@ -164,113 +255,252 @@ class _TopBar extends StatelessWidget {
     required this.avatarUrl,
     required this.onAccount,
     required this.onLogout,
+    required this.showMenu,
+    required this.serviceHealthy,
+    required this.checkingService,
+    required this.serviceLatency,
+    required this.onRefreshService,
   });
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 64,
-      padding: const EdgeInsets.symmetric(horizontal: 22),
+      height: 72,
+      padding: const EdgeInsets.symmetric(horizontal: 28),
+      decoration:  BoxDecoration(
+        color: AppColors.background,
+        border: Border(bottom: BorderSide(color: AppColors.divider)),
+      ),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(
-            title,
-            style: const TextStyle(
-              color: AppColors.textPrimary,
-              fontSize: 20,
-              fontWeight: FontWeight.bold,
+          if (showMenu) ...[
+            Builder(
+              builder: (context) => IconButton(
+                tooltip: 'Abrir navegación',
+                onPressed: () => Scaffold.of(context).openDrawer(),
+                icon: const Icon(Icons.menu_rounded),
+              ),
+            ),
+            const SizedBox(width: 8),
+          ],
+          if (!showMenu) ...[
+             Text(
+              'AnimalPedia',
+              style: TextStyle(
+                color: AppColors.textPrimary,
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(width: 24),
+          ],
+          Expanded(
+            child: Text(
+              title,
+              style:  TextStyle(
+                color: AppColors.textPrimary,
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
-          Row(
-            children: [
-              PopupMenuButton<_AccountMenuAction>(
-                tooltip: 'Cuenta',
-                offset: const Offset(0, 6),
-                position: PopupMenuPosition.under,
-                color: AppColors.surfaceElevated,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                  side: const BorderSide(color: AppColors.divider),
-                ),
-                onSelected: (action) {
-                  switch (action) {
-                    case _AccountMenuAction.account:
-                      onAccount();
-                      break;
-                    case _AccountMenuAction.logout:
-                      onLogout();
-                      break;
-                  }
-                },
-                itemBuilder: (context) => [
-                  PopupMenuItem(
-                    enabled: false,
-                    padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          accountName ?? 'Administrador',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: AppColors.textPrimary,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
+          const SizedBox(width: 12),
+          if (!showMenu)
+            Tooltip(
+              message: checkingService
+                  ? 'Comprobando servicio'
+                  : serviceHealthy
+                  ? 'Servicio operativo${serviceLatency == null ? '' : ' · ${serviceLatency!.inMilliseconds} ms'}'
+                  : 'Servicio no disponible',
+              child: InkWell(
+                onTap: checkingService ? null : onRefreshService,
+                borderRadius: BorderRadius.circular(8),
+                child: Container(
+                  height: 36,
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: AppColors.divider),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (checkingService)
+                        const SizedBox(
+                          width: 12,
+                          height: 12,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      else
+                        Container(
+                          width: 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            color: serviceHealthy
+                                ? AppColors.success
+                                : AppColors.error,
+                            shape: BoxShape.circle,
                           ),
                         ),
-                      ],
-                    ),
-                  ),
-                  const PopupMenuDivider(height: 8),
-                  const PopupMenuItem(
-                    value: _AccountMenuAction.account,
-                    height: 40,
-                    child: Row(
-                      children: [
-                        Icon(Icons.person_outline, size: 18),
-                        SizedBox(width: 10),
-                        Text('Mi cuenta'),
-                      ],
-                    ),
-                  ),
-                  const PopupMenuItem(
-                    value: _AccountMenuAction.logout,
-                    height: 40,
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.logout_rounded,
-                          size: 18,
-                          color: AppColors.error,
+                      const SizedBox(width: 8),
+                      Text(
+                        checkingService
+                            ? 'Comprobando'
+                            : serviceHealthy
+                            ? 'Operativo'
+                            : 'Sin conexión',
+                        style: TextStyle(
+                          color: serviceHealthy
+                              ? AppColors.textPrimary
+                              : AppColors.error,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
                         ),
-                        SizedBox(width: 10),
-                        Text(
-                          'Cerrar sesión',
-                          style: TextStyle(color: AppColors.error),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-                child: Container(
-                  width: 48,
-                  height: 48,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: AppColors.background,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppColors.background, width: 1),
-                  ),
-                  child: ProfileAvatar(
-                    name: accountName,
-                    avatarUrl: avatarUrl,
-                    radius: 20,
+                      ),
+                    ],
                   ),
                 ),
               ),
+            ),
+          const SizedBox(width: 10),
+          ValueListenableBuilder<ThemeMode>(
+            valueListenable: WebThemeController.mode,
+            builder: (context, themeMode, _) {
+              final isDark = themeMode == ThemeMode.dark;
+              return IconButton(
+                tooltip: isDark ? 'Usar tema claro' : 'Usar tema oscuro',
+                onPressed: WebThemeController.toggle,
+                icon: Icon(
+                  isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+                  size: 20,
+                  color: AppColors.textSecondary,
+                ),
+              );
+            },
+          ),
+          const SizedBox(width: 4),
+          PopupMenuButton<_AccountMenuAction>(
+            tooltip: 'Cuenta',
+            offset: const Offset(0, 8),
+            position: PopupMenuPosition.under,
+            color: AppColors.surface,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+              side:  BorderSide(color: AppColors.divider),
+            ),
+            onSelected: (action) {
+              switch (action) {
+                case _AccountMenuAction.account:
+                  onAccount();
+                  break;
+                case _AccountMenuAction.logout:
+                  onLogout();
+                  break;
+              }
+            },
+            itemBuilder: (context) => [
+              PopupMenuItem(
+                enabled: false,
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      accountName ?? 'Administrador',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style:  TextStyle(
+                        color: AppColors.textPrimary,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    if (accountEmail != null) ...[
+                      const SizedBox(height: 3),
+                      Text(
+                        accountEmail!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style:  TextStyle(
+                          color: AppColors.textSecondary,
+                          fontSize: 11,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const PopupMenuDivider(height: 8),
+              const PopupMenuItem(
+                value: _AccountMenuAction.account,
+                height: 42,
+                child: Row(
+                  children: [
+                    Icon(Icons.person_outline, size: 18),
+                    SizedBox(width: 10),
+                    Text('Mi cuenta'),
+                  ],
+                ),
+              ),
+               PopupMenuItem(
+                value: _AccountMenuAction.logout,
+                height: 42,
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.logout_rounded,
+                      size: 18,
+                      color: AppColors.error,
+                    ),
+                    SizedBox(width: 10),
+                    Text(
+                      'Cerrar sesión',
+                      style: TextStyle(color: AppColors.error),
+                    ),
+                  ],
+                ),
+              ),
             ],
+            child: Container(
+              padding: EdgeInsets.symmetric(
+                horizontal: showMenu ? 7 : 12,
+                vertical: 7,
+              ),
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                border: Border.all(color: AppColors.divider),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Row(
+                children: [
+                  ProfileAvatar(
+                    name: accountName,
+                    avatarUrl: avatarUrl,
+                    radius: 17,
+                  ),
+                  if (!showMenu) ...[
+                    const SizedBox(width: 10),
+                    Text(
+                      accountName ?? 'Administrador',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style:  TextStyle(
+                        color: AppColors.textPrimary,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                     Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      color: AppColors.textSecondary,
+                      size: 18,
+                    ),
+                  ],
+                ],
+              ),
+            ),
           ),
         ],
       ),
@@ -311,7 +541,7 @@ class _AccountPanel extends StatelessWidget {
                 children: [
                   Text(
                     'Mi cuenta',
-                    style: const TextStyle(
+                    style:  TextStyle(
                       color: AppColors.textPrimary,
                       fontSize: 16,
                       fontWeight: FontWeight.w700,
@@ -321,7 +551,7 @@ class _AccountPanel extends StatelessWidget {
                   IconButton(
                     tooltip: 'Cerrar',
                     onPressed: onClose,
-                    icon: const Icon(
+                    icon:  Icon(
                       Icons.close_rounded,
                       color: AppColors.textSecondary,
                     ),
@@ -329,7 +559,7 @@ class _AccountPanel extends StatelessWidget {
                 ],
               ),
             ),
-            const Divider(color: AppColors.divider, height: 1),
+             Divider(color: AppColors.divider, height: 1),
             Expanded(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.all(18),
@@ -348,7 +578,7 @@ class _AccountPanel extends StatelessWidget {
                       child: Text(
                         name ?? 'Administrador',
                         textAlign: TextAlign.center,
-                        style: const TextStyle(
+                        style:  TextStyle(
                           color: AppColors.textPrimary,
                           fontSize: 18,
                           fontWeight: FontWeight.w700,
@@ -360,7 +590,7 @@ class _AccountPanel extends StatelessWidget {
                       Center(
                         child: Text(
                           email!,
-                          style: const TextStyle(
+                          style:  TextStyle(
                             color: AppColors.textSecondary,
                             fontSize: 12,
                           ),
@@ -400,7 +630,7 @@ class _AccountDetail extends StatelessWidget {
         children: [
           Text(
             label,
-            style: const TextStyle(
+            style:  TextStyle(
               color: AppColors.textSecondary,
               fontSize: 12,
             ),
@@ -408,7 +638,7 @@ class _AccountDetail extends StatelessWidget {
           const Spacer(),
           Text(
             value,
-            style: const TextStyle(
+            style:  TextStyle(
               color: AppColors.textPrimary,
               fontSize: 12,
               fontWeight: FontWeight.w600,

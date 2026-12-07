@@ -52,7 +52,7 @@ class ProfileAvatar extends StatelessWidget {
                   child: Text(
                     initials.isNotEmpty ? initials : 'A',
                     style: const TextStyle(
-                      color: Colors.black,
+                      color: Colors.white,
                       fontSize: 11,
                       fontWeight: FontWeight.w800,
                     ),
@@ -70,7 +70,7 @@ class ProfileAvatar extends StatelessWidget {
                     child: Text(
                       initials.isNotEmpty ? initials : 'A',
                       style: const TextStyle(
-                        color: Colors.black,
+                        color: Colors.white,
                         fontSize: 11,
                         fontWeight: FontWeight.w800,
                       ),

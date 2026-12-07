@@ -12,9 +12,10 @@ class _BillingTab extends StatefulWidget {
 }
 
 class _BillingTabState extends State<_BillingTab> {
-  static const int _pageSize = 25;
+  static const int _pageSize = 15;
 
   final TextEditingController _searchController = TextEditingController();
+  Timer? _searchDebounce;
   late Future<BillingAdminPage> _pageFuture;
   _BillingSection _section = _BillingSection.subscriptions;
   String _status = 'all';
@@ -28,6 +29,7 @@ class _BillingTabState extends State<_BillingTab> {
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _searchController.dispose();
     super.dispose();
   }
@@ -42,6 +44,7 @@ class _BillingTabState extends State<_BillingTab> {
   }
 
   void _reload({bool resetPage = false}) {
+    _searchDebounce?.cancel();
     if (resetPage) _page = 0;
     setState(() => _pageFuture = _loadPage());
   }
@@ -136,36 +139,37 @@ class _BillingTabState extends State<_BillingTab> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _buildProviderNotice(),
-            const SizedBox(height: 18),
-            SegmentedButton<_BillingSection>(
-              segments: const [
-                ButtonSegment(
-                  value: _BillingSection.subscriptions,
-                  icon: Icon(Icons.autorenew_rounded),
-                  label: Text('Suscripciones'),
-                ),
-                ButtonSegment(
-                  value: _BillingSection.payments,
-                  icon: Icon(Icons.payments_outlined),
-                  label: Text('Pagos'),
-                ),
-                ButtonSegment(
-                  value: _BillingSection.events,
-                  icon: Icon(Icons.notifications_active_outlined),
-                  label: Text('Eventos'),
-                ),
-              ],
-              selected: {_section},
-              onSelectionChanged: (selection) =>
-                  _changeSection(selection.first),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: SegmentedButton<_BillingSection>(
+                segments: const [
+                  ButtonSegment(
+                    value: _BillingSection.subscriptions,
+                    icon: Icon(Icons.autorenew_rounded),
+                    label: Text('Suscripciones'),
+                  ),
+                  ButtonSegment(
+                    value: _BillingSection.payments,
+                    icon: Icon(Icons.payments_outlined),
+                    label: Text('Pagos'),
+                  ),
+                  ButtonSegment(
+                    value: _BillingSection.events,
+                    icon: Icon(Icons.notifications_active_outlined),
+                    label: Text('Eventos'),
+                  ),
+                ],
+                selected: {_section},
+                onSelectionChanged: (selection) =>
+                    _changeSection(selection.first),
+              ),
             ),
             const SizedBox(height: 18),
             FutureBuilder<BillingAdminPage>(
               future: _pageFuture,
               builder: (context, snapshot) {
                 if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const Padding(
+                  return Padding(
                     padding: EdgeInsets.symmetric(vertical: 80),
                     child: Center(
                       child: CircularProgressIndicator(
@@ -203,49 +207,6 @@ class _BillingTabState extends State<_BillingTab> {
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _buildProviderNotice() {
-    // TODO: Conectar checkout y portal de cliente al elegir proveedor.
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        border: Border.all(color: AppColors.divider),
-        borderRadius: BorderRadius.circular(AppTheme.cardRadius),
-      ),
-      child: const Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(Icons.info_outline, color: AppColors.info),
-          SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Proveedor de pagos pendiente',
-                  style: TextStyle(
-                    color: AppColors.textPrimary,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                SizedBox(height: 4),
-                Text(
-                  'Este módulo es de solo lectura. Aún no crea cobros ni '
-                  'permite cancelar o reembolsar suscripciones. El MRR se '
-                  'habilitará cuando el esquema tenga precios de planes.',
-                  style: TextStyle(
-                    color: AppColors.textSecondary,
-                    fontSize: 13,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
       ),
     );
   }
@@ -309,6 +270,12 @@ class _BillingTabState extends State<_BillingTab> {
         final isNarrow = constraints.maxWidth < 700;
         final search = TextField(
           controller: _searchController,
+          onChanged: (_) {
+            _searchDebounce?.cancel();
+            _searchDebounce = Timer(const Duration(milliseconds: 400), () {
+              _reload(resetPage: true);
+            });
+          },
           onSubmitted: (_) => _reload(resetPage: true),
           decoration: InputDecoration(
             hintText: _section == _BillingSection.subscriptions
@@ -403,25 +370,77 @@ class _BillingTabState extends State<_BillingTab> {
       ],
     };
 
-    return Container(
-      decoration: AppTheme.cardDecoration(),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: DataTable(
-          showCheckboxColumn: false,
-          columns: columns
-              .map((label) => DataColumn(label: Text(label)))
-              .toList(),
-          rows: items
-              .map(
-                (item) => DataRow(
-                  onSelectChanged: (_) => _showRecordDetails(item),
-                  cells: _cellsFor(item),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 720) {
+          return Column(
+            children: items.map((item) {
+              final cells = _cellsFor(item);
+              return InkWell(
+                onTap: () => _showRecordDetails(item),
+                child: Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    border: Border.all(color: AppColors.divider),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (var index = 0; index < columns.length; index++)
+                        Padding(
+                          padding: EdgeInsets.only(
+                            bottom: index == columns.length - 1 ? 0 : 8,
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              SizedBox(
+                                width: 92,
+                                child: Text(
+                                  columns[index],
+                                  style: TextStyle(
+                                    color: AppColors.textSecondary,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                              ),
+                              Expanded(child: cells[index].child),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
-              )
-              .toList(),
-        ),
-      ),
+              );
+            }).toList(),
+          );
+        }
+
+        return Container(
+          decoration: AppTheme.cardDecoration(),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: DataTable(
+              showCheckboxColumn: false,
+              columns: columns
+                  .map((label) => DataColumn(label: Text(label)))
+                  .toList(),
+              rows: items
+                  .map(
+                    (item) => DataRow(
+                      onSelectChanged: (_) => _showRecordDetails(item),
+                      cells: _cellsFor(item),
+                    ),
+                  )
+                  .toList(),
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -478,7 +497,7 @@ class _BillingTabState extends State<_BillingTab> {
             username == '—' ? 'Usuario' : username,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
+            style: TextStyle(
               color: AppColors.textPrimary,
               fontWeight: FontWeight.w600,
             ),
@@ -487,7 +506,7 @@ class _BillingTabState extends State<_BillingTab> {
             shortId,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: AppColors.textMuted, fontSize: 11),
+            style: TextStyle(color: AppColors.textMuted, fontSize: 11),
           ),
         ],
       ),
@@ -534,7 +553,7 @@ class _BillingTabState extends State<_BillingTab> {
         children: [
           Text(
             '$firstItem–$lastItem de $totalCount',
-            style: const TextStyle(color: AppColors.textSecondary),
+            style: TextStyle(color: AppColors.textSecondary),
           ),
           IconButton(
             tooltip: 'Página anterior',
@@ -555,7 +574,7 @@ class _BillingTabState extends State<_BillingTab> {
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 42, horizontal: 18),
       decoration: AppTheme.cardDecoration(),
-      child: const Column(
+      child: Column(
         children: [
           Icon(
             Icons.receipt_long_outlined,
@@ -579,7 +598,7 @@ class _BillingTabState extends State<_BillingTab> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             'No se pudo cargar la información de facturación.',
             style: TextStyle(
               color: AppColors.error,
@@ -589,7 +608,7 @@ class _BillingTabState extends State<_BillingTab> {
           const SizedBox(height: 8),
           SelectableText(
             error?.toString() ?? 'Error desconocido.',
-            style: const TextStyle(color: AppColors.textSecondary),
+            style: TextStyle(color: AppColors.textSecondary),
           ),
           const SizedBox(height: 12),
           OutlinedButton.icon(
@@ -603,16 +622,19 @@ class _BillingTabState extends State<_BillingTab> {
   }
 
   Future<void> _showRecordDetails(Map<String, dynamic> item) async {
+    final dialogWidth = (MediaQuery.sizeOf(context).width - 48)
+        .clamp(0.0, 560.0)
+        .toDouble();
     await showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
         backgroundColor: AppColors.surface,
-        title: const Text(
+        title: Text(
           'Detalle del registro',
           style: TextStyle(color: AppColors.textPrimary),
         ),
         content: SizedBox(
-          width: 560,
+          width: dialogWidth,
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -627,7 +649,7 @@ class _BillingTabState extends State<_BillingTab> {
                             width: 160,
                             child: Text(
                               entry.key,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 color: AppColors.textSecondary,
                                 fontWeight: FontWeight.w600,
                               ),
@@ -636,9 +658,7 @@ class _BillingTabState extends State<_BillingTab> {
                           Expanded(
                             child: SelectableText(
                               _text(entry.value),
-                              style: const TextStyle(
-                                color: AppColors.textPrimary,
-                              ),
+                              style: TextStyle(color: AppColors.textPrimary),
                             ),
                           ),
                         ],
@@ -712,7 +732,7 @@ class _BillingMetric extends StatelessWidget {
               children: [
                 Text(
                   value.toString(),
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: AppColors.textPrimary,
                     fontSize: 20,
                     fontWeight: FontWeight.w700,
@@ -722,7 +742,7 @@ class _BillingMetric extends StatelessWidget {
                   label,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: AppColors.textSecondary,
                     fontSize: 12,
                   ),

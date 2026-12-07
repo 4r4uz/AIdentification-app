@@ -19,12 +19,12 @@ class _DetailInfoRow extends StatelessWidget {
         const SizedBox(width: 8),
         Text(
           '$label: ',
-          style: const TextStyle(color: AppColors.textSecondary, fontSize: 13),
+          style:  TextStyle(color: AppColors.textSecondary, fontSize: 13),
         ),
         Expanded(
           child: Text(
             value,
-            style: const TextStyle(
+            style:  TextStyle(
               color: AppColors.textPrimary,
               fontSize: 13,
               fontWeight: FontWeight.w600,
@@ -55,11 +55,11 @@ class _AdminTextField extends StatelessWidget {
     return TextField(
       controller: controller,
       maxLines: maxLines,
-      style: const TextStyle(color: AppColors.textPrimary, fontSize: 14),
+      style:  TextStyle(color: AppColors.textPrimary, fontSize: 14),
       decoration: InputDecoration(
         labelText: label,
         hintText: hint,
-        labelStyle: const TextStyle(color: AppColors.textSecondary),
+        labelStyle:  TextStyle(color: AppColors.textSecondary),
         hintStyle: TextStyle(
           color: AppColors.textSecondary.withValues(alpha: 0.5),
         ),
@@ -67,15 +67,15 @@ class _AdminTextField extends StatelessWidget {
         fillColor: AppColors.surfaceElevated,
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(10),
-          borderSide: const BorderSide(color: AppColors.divider),
+          borderSide:  BorderSide(color: AppColors.divider),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(10),
-          borderSide: const BorderSide(color: AppColors.divider),
+          borderSide:  BorderSide(color: AppColors.divider),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(10),
-          borderSide: const BorderSide(color: AppColors.primary),
+          borderSide:  BorderSide(color: AppColors.primary),
         ),
       ),
     );
@@ -128,11 +128,11 @@ class _ErrorState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.error_outline, size: 36, color: AppColors.error),
+             Icon(Icons.error_outline, size: 36, color: AppColors.error),
             const SizedBox(height: 12),
             Text(
               message,
-              style: const TextStyle(color: AppColors.textSecondary),
+              style:  TextStyle(color: AppColors.textSecondary),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 14),
@@ -146,6 +146,61 @@ class _ErrorState extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+// ===========================================================================
+// PAGINACIÓN LOCAL
+// ===========================================================================
+
+class _LocalPagination extends StatelessWidget {
+  final int count;
+  final int pageSize;
+  final int page;
+  final ValueChanged<int> onPageChanged;
+
+  const _LocalPagination({
+    required this.count,
+    required this.pageSize,
+    required this.page,
+    required this.onPageChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final pageCount = (count / pageSize).ceil();
+    if (pageCount == 0) return const SizedBox.shrink();
+
+    final first = page * pageSize + 1;
+    final last = (first + pageSize - 1).clamp(1, count);
+
+    return Container(
+      height: 44,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      decoration:  BoxDecoration(
+        border: Border(top: BorderSide(color: AppColors.divider)),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.end,
+        children: [
+          Text('$first–$last de $count', style: AppTheme.bodyStyle()),
+          const SizedBox(width: 8),
+          IconButton(
+            tooltip: 'Página anterior',
+            onPressed: page > 0 ? () => onPageChanged(page - 1) : null,
+            icon: const Icon(Icons.chevron_left_rounded, size: 20),
+          ),
+          Text('${page + 1} / $pageCount', style: AppTheme.bodyStyle()),
+          IconButton(
+            tooltip: 'Página siguiente',
+            onPressed: page + 1 < pageCount
+                ? () => onPageChanged(page + 1)
+                : null,
+            icon: const Icon(Icons.chevron_right_rounded, size: 20),
+          ),
+        ],
       ),
     );
   }

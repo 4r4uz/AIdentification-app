@@ -53,11 +53,10 @@ class _TriviaEditorDialogState extends State<_TriviaEditorDialog> {
       'dificil' => 'dificil',
       _ => 'facil',
     };
-    _correctAnswer =
-        ((trivia?['correct_answer'] as num?)?.toInt() ?? 0).clamp(
-          0,
-          _optionControllers.length - 1,
-        );
+    _correctAnswer = ((trivia?['correct_answer'] as num?)?.toInt() ?? 0).clamp(
+      0,
+      _optionControllers.length - 1,
+    );
   }
 
   @override
@@ -76,17 +75,17 @@ class _TriviaEditorDialogState extends State<_TriviaEditorDialog> {
   InputDecoration _decoration(String label, {String? hint}) => InputDecoration(
     labelText: label,
     hintText: hint,
-    labelStyle: const TextStyle(color: AppColors.textSecondary),
+    labelStyle: TextStyle(color: AppColors.textSecondary),
     filled: true,
     fillColor: AppColors.surfaceElevated,
     border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
     enabledBorder: OutlineInputBorder(
       borderRadius: BorderRadius.circular(10),
-      borderSide: const BorderSide(color: AppColors.divider),
+      borderSide: BorderSide(color: AppColors.divider),
     ),
     focusedBorder: OutlineInputBorder(
       borderRadius: BorderRadius.circular(10),
-      borderSide: const BorderSide(color: AppColors.primary),
+      borderSide: BorderSide(color: AppColors.primary),
     ),
   );
 
@@ -112,17 +111,24 @@ class _TriviaEditorDialogState extends State<_TriviaEditorDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final dialogWidth = (MediaQuery.sizeOf(context).width - 48)
+        .clamp(0.0, 640.0)
+        .toDouble();
+    final categoryWidth = MediaQuery.sizeOf(context).width < 400
+        ? 190.0
+        : 230.0;
+
     return AlertDialog(
       backgroundColor: AppColors.surface,
       insetPadding: const EdgeInsets.all(24),
       title: Text(
         widget.trivia == null ? 'Nueva pregunta' : 'Editar pregunta',
-        style: const TextStyle(color: AppColors.textPrimary),
+        style: TextStyle(color: AppColors.textPrimary),
       ),
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 680, maxHeight: 640),
         child: SizedBox(
-          width: 640,
+          width: dialogWidth,
           child: SingleChildScrollView(
             child: Form(
               key: _formKey,
@@ -133,7 +139,7 @@ class _TriviaEditorDialogState extends State<_TriviaEditorDialog> {
                   TextFormField(
                     controller: _questionController,
                     maxLines: 2,
-                    style: const TextStyle(color: AppColors.textPrimary),
+                    style: TextStyle(color: AppColors.textPrimary),
                     decoration: _decoration('Pregunta'),
                     validator: (value) => value == null || value.trim().isEmpty
                         ? 'Escribe la pregunta.'
@@ -145,10 +151,10 @@ class _TriviaEditorDialogState extends State<_TriviaEditorDialog> {
                     runSpacing: 12,
                     children: [
                       SizedBox(
-                        width: 230,
+                        width: categoryWidth,
                         child: TextFormField(
                           controller: _categoryController,
-                          style: const TextStyle(color: AppColors.textPrimary),
+                          style: TextStyle(color: AppColors.textPrimary),
                           decoration: _decoration(
                             'Categoría',
                             hint: 'Ej. aves',
@@ -165,7 +171,7 @@ class _TriviaEditorDialogState extends State<_TriviaEditorDialog> {
                           initialValue: _difficulty,
                           dropdownColor: AppColors.surfaceElevated,
                           decoration: _decoration('Dificultad'),
-                          style: const TextStyle(color: AppColors.textPrimary),
+                          style: TextStyle(color: AppColors.textPrimary),
                           items: const [
                             DropdownMenuItem(
                               value: 'facil',
@@ -192,7 +198,7 @@ class _TriviaEditorDialogState extends State<_TriviaEditorDialog> {
                         child: TextFormField(
                           controller: _pointsController,
                           keyboardType: TextInputType.number,
-                          style: const TextStyle(color: AppColors.textPrimary),
+                          style: TextStyle(color: AppColors.textPrimary),
                           decoration: _decoration('Puntos'),
                           validator: (value) {
                             final points = int.tryParse(value?.trim() ?? '');
@@ -207,7 +213,7 @@ class _TriviaEditorDialogState extends State<_TriviaEditorDialog> {
                   const SizedBox(height: 20),
                   Row(
                     children: [
-                      const Expanded(
+                      Expanded(
                         child: Text(
                           'Respuestas',
                           style: TextStyle(
@@ -225,7 +231,7 @@ class _TriviaEditorDialogState extends State<_TriviaEditorDialog> {
                       ),
                     ],
                   ),
-                  const Text(
+                  Text(
                     'Completa cada opción y selecciona la respuesta correcta.',
                     style: TextStyle(
                       color: AppColors.textSecondary,
@@ -241,9 +247,7 @@ class _TriviaEditorDialogState extends State<_TriviaEditorDialog> {
                           Expanded(
                             child: TextFormField(
                               controller: _optionControllers[index],
-                              style: const TextStyle(
-                                color: AppColors.textPrimary,
-                              ),
+                              style: TextStyle(color: AppColors.textPrimary),
                               decoration: _decoration('Opción ${index + 1}'),
                               validator: (value) =>
                                   value == null || value.trim().isEmpty
@@ -267,7 +271,7 @@ class _TriviaEditorDialogState extends State<_TriviaEditorDialog> {
                                       }
                                     });
                                   },
-                            icon: const Icon(
+                            icon: Icon(
                               Icons.remove_circle_outline,
                               color: AppColors.textSecondary,
                             ),
@@ -302,7 +306,7 @@ class _TriviaEditorDialogState extends State<_TriviaEditorDialog> {
                   TextFormField(
                     controller: _explanationController,
                     maxLines: 2,
-                    style: const TextStyle(color: AppColors.textPrimary),
+                    style: TextStyle(color: AppColors.textPrimary),
                     decoration: _decoration(
                       'Explicación (opcional)',
                       hint: 'Se mostrará después de responder.',
@@ -312,7 +316,7 @@ class _TriviaEditorDialogState extends State<_TriviaEditorDialog> {
                   TextFormField(
                     controller: _sourceUrlController,
                     keyboardType: TextInputType.url,
-                    style: const TextStyle(color: AppColors.textPrimary),
+                    style: TextStyle(color: AppColors.textPrimary),
                     decoration: _decoration('Fuente (opcional)'),
                     validator: (value) {
                       final text = value?.trim() ?? '';
@@ -342,7 +346,7 @@ class _TriviaEditorDialogState extends State<_TriviaEditorDialog> {
           label: const Text('Guardar pregunta'),
           style: ElevatedButton.styleFrom(
             backgroundColor: AppColors.primary,
-            foregroundColor: Colors.black,
+            foregroundColor: Colors.white,
           ),
         ),
       ],

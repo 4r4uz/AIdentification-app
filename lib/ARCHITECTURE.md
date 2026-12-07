@@ -215,6 +215,8 @@ Contiene la interfaz del panel:
   módulos administrativos.
 - `lib/web/presentation/screens/animal_analysis_screen.dart`: laboratorio Web
   para analizar imágenes sin persistir detecciones.
+- `lib/web/presentation/screens/admin_map_screen.dart`: mapa interactivo de
+  avistamientos recientes con ubicación, usando teselas de OpenStreetMap.
 - `lib/web/presentation/screens/parts/`: componentes internos del shell y las
   pestañas administrativas. Se mantienen como `part` del dashboard mientras
   conservan dependencias privadas compartidas.
@@ -260,7 +262,8 @@ Estas dependencias no deben importarse desde `lib/web/`.
 ### `web-only`
 
 Incluye dependencias utilizadas únicamente por el panel, como los gráficos
-de `fl_chart` y la zona de carga de archivos `flutter_dropzone`.
+de `fl_chart`, la zona de carga de archivos `flutter_dropzone` y el mapa
+OpenStreetMap implementado con `flutter_map`.
 
 El código que utiliza APIs del navegador debe permanecer dentro de `lib/web/`.
 

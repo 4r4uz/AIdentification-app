@@ -129,8 +129,20 @@ class AdminService {
   }
 
   // ---------------------------------------------------------------------
-  // 2. Detecciones recientes (Join seguro con species + profiles)
+  // Coordenadas de detecciones recientes para el mapa
   // ---------------------------------------------------------------------
+  Future<List<Map<String, dynamic>>> getRecentMapDetections({
+    int limit = 100,
+  }) async {
+    final response = await _client
+        .from('detections')
+        .select('id, location_lat, location_lng')
+        .order('created_at', ascending: false)
+        .limit(limit);
+
+    return List<Map<String, dynamic>>.from(response);
+  }
+
   // ---------------------------------------------------------------------
   // 2. Detecciones recientes (Cruce blindado con species + profiles)
   // ---------------------------------------------------------------------

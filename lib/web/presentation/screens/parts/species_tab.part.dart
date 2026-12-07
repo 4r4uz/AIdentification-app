@@ -20,7 +20,10 @@ class _SpeciesTab extends StatefulWidget {
 }
 
 class _SpeciesTabState extends State<_SpeciesTab> {
+  static const int _pageSize = 20;
+
   String _searchQuery = '';
+  int _page = 0;
   final ScrollController _scrollController = ScrollController();
 
   @override
@@ -46,7 +49,7 @@ class _SpeciesTabState extends State<_SpeciesTab> {
             Expanded(
               child: Text(
                 species['name_common']?.toString() ?? 'Detalle de especie',
-                style: const TextStyle(
+                style: TextStyle(
                   color: AppColors.textPrimary,
                   fontWeight: FontWeight.bold,
                 ),
@@ -55,7 +58,7 @@ class _SpeciesTabState extends State<_SpeciesTab> {
             IconButton(
               tooltip: 'Cerrar',
               onPressed: () => Navigator.pop(dialogContext),
-              icon: const Icon(Icons.close, color: AppColors.textSecondary),
+              icon: Icon(Icons.close, color: AppColors.textSecondary),
             ),
           ],
         ),
@@ -102,7 +105,7 @@ class _SpeciesTabState extends State<_SpeciesTab> {
                 const SizedBox(height: 16),
                 Text(
                   'Descripción',
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: AppColors.textSecondary,
                     fontWeight: FontWeight.bold,
                     fontSize: 12,
@@ -113,10 +116,7 @@ class _SpeciesTabState extends State<_SpeciesTab> {
                   species['description']?.toString().trim().isNotEmpty == true
                       ? species['description'].toString()
                       : 'Sin descripción registrada.',
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
-                    height: 1.45,
-                  ),
+                  style: TextStyle(color: AppColors.textPrimary, height: 1.45),
                 ),
               ],
             ),
@@ -128,11 +128,8 @@ class _SpeciesTabState extends State<_SpeciesTab> {
               Navigator.pop(dialogContext);
               widget.onDelete(species);
             },
-            icon: const Icon(Icons.delete_outline, color: AppColors.error),
-            label: const Text(
-              'Eliminar',
-              style: TextStyle(color: AppColors.error),
-            ),
+            icon: Icon(Icons.delete_outline, color: AppColors.error),
+            label: Text('Eliminar', style: TextStyle(color: AppColors.error)),
           ),
           ElevatedButton.icon(
             onPressed: () {
@@ -143,7 +140,7 @@ class _SpeciesTabState extends State<_SpeciesTab> {
             label: const Text('Modificar'),
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.primary,
-              foregroundColor: Colors.black,
+              foregroundColor: Colors.white,
             ),
           ),
         ],
@@ -157,7 +154,7 @@ class _SpeciesTabState extends State<_SpeciesTab> {
       future: widget.speciesFuture,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(
+          return Center(
             child: CircularProgressIndicator(color: AppColors.primary),
           );
         }
@@ -168,13 +165,6 @@ class _SpeciesTabState extends State<_SpeciesTab> {
           );
         }
         final allSpecies = snapshot.data ?? [];
-        if (allSpecies.isEmpty) {
-          return const _EmptyState(
-            icon: Icons.pets_outlined,
-            message: 'El catálogo de especies está vacío. Usa el botón "Nueva Especie" para agregar una.',
-          );
-        }
-
         final filtered = allSpecies.where((s) {
           final common = (s['name_common']?.toString() ?? '').toLowerCase();
           final scientific = (s['name_scientific']?.toString() ?? '')
@@ -189,103 +179,153 @@ class _SpeciesTabState extends State<_SpeciesTab> {
           return matchesSearch;
         }).toList();
 
+        final pageCount = (filtered.length / _pageSize).ceil();
+        if (pageCount > 0 && _page >= pageCount) _page = pageCount - 1;
+        if (pageCount == 0) _page = 0;
+        final start = _page * _pageSize;
+        final end = start + _pageSize < filtered.length
+            ? start + _pageSize
+            : filtered.length;
+        final pageSpecies = filtered.sublist(start, end);
+
         return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
               children: [
                 Expanded(
-                  child: FilterBar(
-                    searchHint: 'Buscar especie por nombre común, científico o hábitat...',
-                    onSearchChanged: (q) =>
-                        setState(() => _searchQuery = q.toLowerCase().trim()),
-                    totalCount: filtered.length,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Especies', style: AppTheme.headingStyle()),
+                      const SizedBox(height: 3),
+                      Text(
+                        '${allSpecies.length} registradas',
+                        style: AppTheme.bodyStyle(),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(width: 16),
-                ElevatedButton.icon(
+                IconButton(
+                  tooltip: 'Actualizar catálogo',
+                  onPressed: widget.onRetry,
+                  icon: const Icon(Icons.refresh_rounded),
+                ),
+                const SizedBox(width: 6),
+                FilledButton.icon(
                   onPressed: widget.onCreate,
                   icon: const Icon(Icons.add, size: 18),
-                  label: const Text('Agregar especie'),
-                  style: ElevatedButton.styleFrom(
+                  label: const Text('Nueva especie'),
+                  style: FilledButton.styleFrom(
                     backgroundColor: AppColors.primary,
-                    foregroundColor: Colors.black,
-                    elevation: 0,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 16,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                ElevatedButton.icon(
-                  onPressed: filtered.isEmpty
-                      ? null
-                      : () {
-                          CsvExporter.exportSpecies(filtered);
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                'Exportadas ${filtered.length} especies a CSV',
-                              ),
-                              backgroundColor: AppColors.primary,
-                            ),
-                          );
-                        },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary.withValues(alpha: 0.12),
-                    foregroundColor: AppColors.primary,
-                    elevation: 0,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 22,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(AppTheme.cardRadius),
-                      side: BorderSide(
-                        color: AppColors.primary.withValues(alpha: 0.45),
-                        width: 1.2,
-                      ),
-                    ),
-                  ),
-                  icon: const Icon(Icons.download_rounded, size: 19),
-                  label: const Text(
-                    'Exportar CSV',
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 13.5,
-                    ),
+                    foregroundColor: Colors.white,
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    onChanged: (query) => setState(() {
+                      _searchQuery = query.trim().toLowerCase();
+                      _page = 0;
+                    }),
+                    decoration: const InputDecoration(
+                      hintText:
+                          'Buscar por nombre, hábitat o nombre científico',
+                      prefixIcon: Icon(Icons.search_rounded),
+                      isDense: true,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Tooltip(
+                  message: 'Exportar resultados filtrados',
+                  child: IconButton.outlined(
+                    onPressed: filtered.isEmpty
+                        ? null
+                        : () {
+                            CsvExporter.exportSpecies(filtered);
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  'Exportadas ${filtered.length} especies',
+                                ),
+                              ),
+                            );
+                          },
+                    icon: const Icon(Icons.download_outlined),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  '${filtered.length} resultados',
+                  style: AppTheme.bodyStyle(),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
             Expanded(
               child: filtered.isEmpty
-                  ? const _EmptyState(
-                      icon: Icons.search_off_outlined,
-                      message: 'Ninguna especie coincide con tu búsqueda.',
+                  ? _EmptyState(
+                      icon: allSpecies.isEmpty
+                          ? Icons.pets_outlined
+                          : Icons.search_off_outlined,
+                      message: allSpecies.isEmpty
+                          ? 'No hay especies. Crea la primera para iniciar el catálogo.'
+                          : 'No hay especies que coincidan con la búsqueda.',
                     )
-                  : Scrollbar(
-                      controller: _scrollController,
-                      thumbVisibility: true,
-                      thickness: 6,
-                      radius: const Radius.circular(4),
-                      interactive: true,
-                      child: ListView.separated(
-                        controller: _scrollController,
-                        padding: const EdgeInsets.only(right: 10),
-                        itemCount: filtered.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 6),
-                        itemBuilder: (context, index) {
-                          final item = filtered[index];
-                          return _SpeciesCard(
-                            species: item,
-                            onTap: () => _showSpeciesDetails(context, item),
-                            onEdit: () => widget.onEdit(item),
-                            onDelete: () => widget.onDelete(item),
-                          );
-                        },
-                      ),
+                  : LayoutBuilder(
+                      builder: (context, constraints) {
+                        final isWide = constraints.maxWidth >= 720;
+                        return Container(
+                          decoration: BoxDecoration(
+                            color: AppColors.surface,
+                            border: Border.all(color: AppColors.divider),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: Column(
+                            children: [
+                              if (isWide) const _SpeciesTableHeader(),
+                              Expanded(
+                                child: Scrollbar(
+                                  controller: _scrollController,
+                                  thumbVisibility: true,
+                                  child: ListView.separated(
+                                    controller: _scrollController,
+                                    itemCount: pageSpecies.length,
+                                    separatorBuilder: (_, _) => Divider(
+                                      height: 1,
+                                      color: AppColors.divider,
+                                    ),
+                                    itemBuilder: (context, index) {
+                                      final item = pageSpecies[index];
+                                      return _SpeciesAdminRow(
+                                        species: item,
+                                        isWide: isWide,
+                                        onDetails: () =>
+                                            _showSpeciesDetails(context, item),
+                                        onEdit: () => widget.onEdit(item),
+                                        onDelete: () => widget.onDelete(item),
+                                      );
+                                    },
+                                  ),
+                                ),
+                              ),
+                              _LocalPagination(
+                                count: filtered.length,
+                                pageSize: _pageSize,
+                                page: _page,
+                                onPageChanged: (page) =>
+                                    setState(() => _page = page),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
                     ),
             ),
           ],
@@ -295,15 +335,38 @@ class _SpeciesTabState extends State<_SpeciesTab> {
   }
 }
 
-class _SpeciesCard extends StatelessWidget {
+class _SpeciesTableHeader extends StatelessWidget {
+  const _SpeciesTableHeader();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 42,
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      color: AppColors.surfaceElevated,
+      child: Row(
+        children: [
+          const Expanded(flex: 4, child: _TableHeaderLabel('ESPECIE')),
+          const Expanded(flex: 2, child: _TableHeaderLabel('HÁBITAT')),
+          const SizedBox(width: 132, child: _TableHeaderLabel('REGISTRO')),
+          const SizedBox(width: 88, child: _TableHeaderLabel('ACCIONES')),
+        ],
+      ),
+    );
+  }
+}
+
+class _SpeciesAdminRow extends StatelessWidget {
   final Map<String, dynamic> species;
-  final VoidCallback onTap;
+  final bool isWide;
+  final VoidCallback onDetails;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
 
-  const _SpeciesCard({
+  const _SpeciesAdminRow({
     required this.species,
-    required this.onTap,
+    required this.isWide,
+    required this.onDetails,
     required this.onEdit,
     required this.onDelete,
   });
@@ -313,61 +376,100 @@ class _SpeciesCard extends StatelessWidget {
     final commonName = species['name_common']?.toString() ?? 'Sin nombre';
     final scientificName = species['name_scientific']?.toString() ?? '';
     final habitat = species['habitat']?.toString() ?? 'Hábitat no especificado';
-    final imageUrl = species['image_url']?.toString();
+    final createdAt = _formatDate(species['created_at']?.toString());
 
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(AppTheme.cardRadius),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: AppTheme.cardDecoration(),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            DetectionThumbnail(
-              imagePath: imageUrl,
-              size: 46,
-              bucketName: 'species',
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    commonName,
-                    style: const TextStyle(
-                      color: AppColors.textPrimary,
-                      fontSize: 15,
-                      fontWeight: FontWeight.bold,
-                    ),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  if (scientificName.isNotEmpty)
+    return SizedBox(
+      height: isWide ? 62 : 78,
+      child: Row(
+        children: [
+          Expanded(
+            flex: isWide ? 4 : 1,
+            child: InkWell(
+              onTap: onDetails,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 8,
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                     Text(
-                      scientificName,
-                      style: const TextStyle(
-                        color: AppColors.textSecondary,
-                        fontSize: 11.5,
-                        fontStyle: FontStyle.italic,
-                      ),
+                      commonName,
+                      maxLines: 1,
                       overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: AppColors.textPrimary,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
-                  const SizedBox(height: 4),
-                  Text(
-                    habitat,
-                    style: AppTheme.bodyStyle(),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
+                    if (scientificName.isNotEmpty)
+                      Text(
+                        scientificName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: AppColors.textSecondary,
+                          fontSize: 11,
+                          fontStyle: FontStyle.italic,
+                        ),
+                      ),
+                    if (!isWide)
+                      Text(
+                        '$habitat · $createdAt',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTheme.bodyStyle(),
+                      ),
+                  ],
+                ),
               ),
             ),
-            const SizedBox(width: 12),
-            const Icon(Icons.chevron_right, color: AppColors.textSecondary),
+          ),
+          if (isWide) ...[
+            Expanded(
+              flex: 2,
+              child: Text(
+                habitat,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTheme.bodyStyle(),
+              ),
+            ),
+            SizedBox(
+              width: 132,
+              child: Text(
+                createdAt,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTheme.bodyStyle(),
+              ),
+            ),
           ],
-        ),
+          SizedBox(
+            width: isWide ? 88 : 96,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                IconButton(
+                  tooltip: 'Editar especie',
+                  onPressed: onEdit,
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.edit_outlined, size: 18),
+                ),
+                IconButton(
+                  tooltip: 'Eliminar especie',
+                  onPressed: onDelete,
+                  visualDensity: VisualDensity.compact,
+                  color: AppColors.error,
+                  icon: const Icon(Icons.delete_outline, size: 18),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -388,14 +490,14 @@ class _SpeciesDetailField extends StatelessWidget {
         children: [
           Text(
             label,
-            style: const TextStyle(
+            style: TextStyle(
               color: AppColors.textSecondary,
               fontSize: 12,
               fontWeight: FontWeight.bold,
             ),
           ),
           const SizedBox(height: 4),
-          Text(value, style: const TextStyle(color: AppColors.textPrimary)),
+          Text(value, style: TextStyle(color: AppColors.textPrimary)),
         ],
       ),
     );

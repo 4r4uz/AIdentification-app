@@ -14,9 +14,11 @@ import '../widgets/detection_thumbnail.dart';
 import '../widgets/filter_bar.dart';
 import '../widgets/profile_avatar.dart';
 import 'animal_analysis_screen.dart';
+import 'admin_map_screen.dart';
 import 'admin_login_screen.dart';
 import '../../data/exporters/csv_exporter.dart';
-import '../providers/admin_dashboard_provider.dart';
+import '../../core/theme/theme_controller.dart';
+import '../../providers/admin_dashboard_provider.dart';
 
 part 'parts/admin_shell.part.dart';
 part 'parts/dashboard_tab.part.dart';
@@ -66,6 +68,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       case AdminTab.detections:
         _loadDetections();
         break;
+      case AdminTab.map:
+        break;
       case AdminTab.animalAnalysis:
         break;
       case AdminTab.species:
@@ -110,9 +114,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         backgroundColor: AppColors.surfaceElevated,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(color: AppColors.divider),
+          side: BorderSide(color: AppColors.divider),
         ),
-        title: const Row(
+        title: Row(
           children: [
             Icon(Icons.logout_rounded, color: AppColors.error, size: 22),
             SizedBox(width: 10),
@@ -122,14 +126,14 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             ),
           ],
         ),
-        content: const Text(
+        content: Text(
           '¿Seguro que deseas salir del panel de administración?',
           style: TextStyle(color: AppColors.textSecondary, fontSize: 14),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text(
+            child: Text(
               'Cancelar',
               style: TextStyle(color: AppColors.textSecondary),
             ),
@@ -172,21 +176,21 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppTheme.cardRadius),
         ),
-        title: const Text(
+        title: Text(
           'Eliminar detección',
           style: TextStyle(
             color: AppColors.textPrimary,
             fontWeight: FontWeight.bold,
           ),
         ),
-        content: const Text(
+        content: Text(
           '¿Estás seguro de que deseas eliminar este registro? Esta acción no se puede deshacer.',
           style: TextStyle(color: AppColors.textSecondary),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text(
+            child: Text(
               'Cancelar',
               style: TextStyle(color: AppColors.textSecondary),
             ),
@@ -209,7 +213,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       await _adminService.deleteDetection(detectionId);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text('Detección eliminada correctamente'),
           backgroundColor: AppColors.success,
         ),
@@ -283,14 +287,14 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                         ),
                         IconButton(
                           onPressed: () => Navigator.pop(context),
-                          icon: const Icon(
+                          icon: Icon(
                             Icons.close,
                             color: AppColors.textSecondary,
                           ),
                         ),
                       ],
                     ),
-                    const Divider(color: AppColors.divider, height: 24),
+                    Divider(color: AppColors.divider, height: 24),
                     Center(
                       child: DetectionThumbnail(
                         imagePath: detection['image_path']?.toString(),
@@ -308,7 +312,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                             children: [
                               Text(
                                 commonName,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   color: AppColors.textPrimary,
                                   fontSize: 18,
                                   fontWeight: FontWeight.bold,
@@ -316,7 +320,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                               ),
                               Text(
                                 scientificName,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   color: AppColors.textSecondary,
                                   fontSize: 13,
                                   fontStyle: FontStyle.italic,
@@ -362,7 +366,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Row(
+                          Row(
                             children: [
                               Icon(
                                 Icons.verified_user_outlined,
@@ -389,13 +393,13 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                                 ? selectedSpeciesId
                                 : null,
                             dropdownColor: AppColors.surface,
-                            style: const TextStyle(
+                            style: TextStyle(
                               color: AppColors.textPrimary,
                               fontSize: 13.5,
                             ),
                             decoration: InputDecoration(
                               labelText: 'Especie asignada',
-                              labelStyle: const TextStyle(
+                              labelStyle: TextStyle(
                                 color: AppColors.textSecondary,
                                 fontSize: 12.5,
                               ),
@@ -404,7 +408,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                               fillColor: AppColors.surface,
                               border: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(8),
-                                borderSide: const BorderSide(
+                                borderSide: BorderSide(
                                   color: AppColors.divider,
                                 ),
                               ),
@@ -454,7 +458,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                               onPressed: isSaving
                                   ? null
                                   : () => Navigator.pop(context),
-                              child: const Text(
+                              child: Text(
                                 'Cerrar',
                                 style: TextStyle(
                                   color: AppColors.textSecondary,
@@ -483,7 +487,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                                         ScaffoldMessenger.of(
                                           this.context,
                                         ).showSnackBar(
-                                          const SnackBar(
+                                          SnackBar(
                                             content: Text(
                                               'Avistamiento moderado y especie actualizada',
                                             ),
@@ -509,7 +513,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                                     },
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: AppColors.primary,
-                                foregroundColor: Colors.black,
+                                foregroundColor: Colors.white,
                               ),
                               icon: isSaving
                                   ? const SizedBox(
@@ -517,7 +521,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                                       height: 14,
                                       child: CircularProgressIndicator(
                                         strokeWidth: 2,
-                                        color: Colors.black,
+                                        color: Colors.white,
                                       ),
                                     )
                                   : const Icon(Icons.check, size: 16),
@@ -547,6 +551,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   Future<void> _showSpeciesFormDialog({
     Map<String, dynamic>? existingSpecies,
   }) async {
+    final dialogWidth = (MediaQuery.sizeOf(context).width - 48)
+        .clamp(0.0, 500.0)
+        .toDouble();
     final isEditing = existingSpecies != null;
     final commonCtrl = TextEditingController(
       text: existingSpecies?['name_common']?.toString() ?? '',
@@ -574,13 +581,13 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           ),
           title: Text(
             isEditing ? 'Editar Especie' : 'Nueva Especie',
-            style: const TextStyle(
+            style: TextStyle(
               color: AppColors.textPrimary,
               fontWeight: FontWeight.bold,
             ),
           ),
           content: SizedBox(
-            width: 500,
+            width: dialogWidth,
             child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -622,7 +629,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
-              child: const Text(
+              child: Text(
                 'Cancelar',
                 style: TextStyle(color: AppColors.textSecondary),
               ),
@@ -631,7 +638,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               onPressed: () async {
                 if (commonCtrl.text.trim().isEmpty) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
+                    SnackBar(
                       content: Text('El nombre común es obligatorio'),
                       backgroundColor: AppColors.error,
                     ),
@@ -678,7 +685,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               },
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppColors.primary,
-                foregroundColor: Colors.black,
+                foregroundColor: Colors.white,
               ),
               child: Text(isEditing ? 'Guardar cambios' : 'Registrar especie'),
             ),
@@ -690,7 +697,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     if (saved == true) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text('Catálogo de especies actualizado con éxito'),
           backgroundColor: AppColors.success,
         ),
@@ -710,7 +717,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppTheme.cardRadius),
         ),
-        title: const Text(
+        title: Text(
           'Eliminar especie',
           style: TextStyle(
             color: AppColors.textPrimary,
@@ -719,12 +726,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         ),
         content: Text(
           '¿Deseas eliminar "${species['name_common']}" del catálogo?',
-          style: const TextStyle(color: AppColors.textSecondary),
+          style: TextStyle(color: AppColors.textSecondary),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text(
+            child: Text(
               'Cancelar',
               style: TextStyle(color: AppColors.textSecondary),
             ),
@@ -747,7 +754,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       await _adminService.deleteSpecies(id);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text('Especie eliminada correctamente'),
           backgroundColor: AppColors.success,
         ),
@@ -772,8 +779,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         return 'Dashboard';
       case AdminTab.detections:
         return 'Avistamientos';
+      case AdminTab.map:
+        return 'Mapa';
       case AdminTab.animalAnalysis:
-        return 'Laboratorio IA';
+        return 'Análisis IA';
       case AdminTab.species:
         return 'Especies';
       case AdminTab.gamification:
@@ -798,25 +807,38 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return ChangeNotifierProvider(
-      create: (_) {
-        final provider = AdminDashboardProvider();
-        provider.loadAccount();
-        return provider;
-      },
-
-      child: Consumer<AdminDashboardProvider>(
-        builder: (context, provider, _) {
-          return Scaffold(
-            backgroundColor: AppColors.background,
-            body: Row(
-              children: [
-                _Sidebar(
-                  selectedTab: provider.selectedTab,
-                  onSelectTab: (tab) => _selectTab(provider, tab),
+    return ValueListenableBuilder<ThemeMode>(
+      valueListenable: WebThemeController.mode,
+      builder: (context, _, _) => ChangeNotifierProvider(
+        create: (_) {
+          final provider = AdminDashboardProvider();
+          provider.loadAccount();
+          provider.checkServiceHealth();
+          return provider;
+        },
+        child: Consumer<AdminDashboardProvider>(
+          builder: (context, provider, _) {
+            return Scaffold(
+              backgroundColor: AppColors.background,
+              drawer: Drawer(
+                width: MediaQuery.sizeOf(context).width < 320
+                    ? MediaQuery.sizeOf(context).width
+                    : 280,
+                backgroundColor: AppColors.navBackground,
+                child: Builder(
+                  builder: (drawerContext) => _Sidebar(
+                    selectedTab: provider.selectedTab,
+                    onSelectTab: (tab) {
+                      _selectTab(provider, tab);
+                      Navigator.of(drawerContext).pop();
+                    },
+                  ),
                 ),
-                Expanded(
-                  child: Stack(
+              ),
+              body: LayoutBuilder(
+                builder: (context, constraints) {
+                  final isCompact = constraints.maxWidth < 900;
+                  return Stack(
                     children: [
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -828,14 +850,24 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                             avatarUrl: provider.accountAvatarUrl,
                             onAccount: provider.openAccountPanel,
                             onLogout: _handleLogout,
+                            showMenu: isCompact,
+                            serviceHealthy: provider.serviceHealthy,
+                            checkingService: provider.checkingService,
+                            serviceLatency: provider.serviceLatency,
+                            onRefreshService: provider.checkServiceHealth,
                           ),
+                          if (!isCompact)
+                            _DesktopNavigation(
+                              selectedTab: provider.selectedTab,
+                              onSelectTab: (tab) => _selectTab(provider, tab),
+                            ),
                           Expanded(
                             child: Padding(
-                              padding: const EdgeInsets.fromLTRB(
-                                20,
-                                20,
-                                20,
-                                12,
+                              padding: EdgeInsets.fromLTRB(
+                                isCompact ? 16 : 30,
+                                isCompact ? 18 : 24,
+                                isCompact ? 16 : 30,
+                                16,
                               ),
                               child: _buildTabContent(provider),
                             ),
@@ -847,7 +879,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                           top: 0,
                           right: 0,
                           bottom: 0,
-                          width: 340,
+                          width: constraints.maxWidth < 380
+                              ? constraints.maxWidth
+                              : 340,
                           child: _AccountPanel(
                             name: provider.accountName,
                             email: provider.accountEmail,
@@ -857,12 +891,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                           ),
                         ),
                     ],
-                  ),
-                ),
-              ],
-            ),
-          );
-        },
+                  );
+                },
+              ),
+            );
+          },
+        ),
       ),
     );
   }
@@ -886,6 +920,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           onDelete: _handleDeleteDetection,
           onRetry: _loadDetections,
         );
+      case AdminTab.map:
+        return const AdminMapScreen();
       case AdminTab.animalAnalysis:
         return const AnimalAnalysisScreen();
       case AdminTab.species:

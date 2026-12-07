@@ -118,7 +118,7 @@ class _UsersTabState extends State<_UsersTab> {
         backgroundColor: AppColors.surface,
         title: Text(
           isActive ? 'Desactivar cuenta' : 'Reactivar cuenta',
-          style: const TextStyle(
+          style: TextStyle(
             color: AppColors.textPrimary,
             fontWeight: FontWeight.w700,
           ),
@@ -128,7 +128,7 @@ class _UsersTabState extends State<_UsersTab> {
               ? 'La cuenta de $username no podrá iniciar sesión. '
                     'Sus datos se conservarán y podrás reactivarla después.'
               : 'La cuenta de $username podrá volver a iniciar sesión.',
-          style: const TextStyle(color: AppColors.textSecondary),
+          style: TextStyle(color: AppColors.textSecondary),
         ),
         actions: [
           TextButton(
@@ -138,7 +138,7 @@ class _UsersTabState extends State<_UsersTab> {
           FilledButton(
             style: FilledButton.styleFrom(
               backgroundColor: isActive ? AppColors.warning : AppColors.success,
-              foregroundColor: Colors.black,
+              foregroundColor: isActive ? AppColors.textPrimary : Colors.white,
             ),
             onPressed: () => Navigator.pop(dialogContext, true),
             child: Text(isActive ? 'Desactivar cuenta' : 'Reactivar cuenta'),
@@ -177,7 +177,7 @@ class _UsersTabState extends State<_UsersTab> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         backgroundColor: AppColors.surface,
-        title: const Text(
+        title: Text(
           'Eliminar cuenta permanentemente',
           style: TextStyle(
             color: AppColors.textPrimary,
@@ -188,7 +188,7 @@ class _UsersTabState extends State<_UsersTab> {
           'Se eliminará la cuenta de $username. Esta acción no se puede '
           'deshacer. Si la cuenta tiene registros relacionados, el sistema '
           'puede impedir la eliminación para proteger esos datos.',
-          style: const TextStyle(color: AppColors.textSecondary),
+          style: TextStyle(color: AppColors.textSecondary),
         ),
         actions: [
           TextButton(
@@ -322,7 +322,7 @@ class _UsersTabState extends State<_UsersTab> {
       future: widget.usersFuture,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(
+          return Center(
             child: CircularProgressIndicator(color: AppColors.primary),
           );
         }
@@ -348,11 +348,9 @@ class _UsersTabState extends State<_UsersTab> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _buildHeader(users.length),
-            const SizedBox(height: 18),
-            _buildSummary(users),
-            const SizedBox(height: 20),
+            const SizedBox(height: 14),
             _buildFilters(),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
             Expanded(
               child: filteredUsers.isEmpty
                   ? _buildEmptyState(users.isEmpty)
@@ -375,11 +373,7 @@ class _UsersTabState extends State<_UsersTab> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text('Usuarios', style: AppTheme.headingStyle()),
-              const SizedBox(height: 4),
-              Text(
-                '$totalUsers cuentas registradas',
-                style: AppTheme.bodyStyle(),
-              ),
+              Text('$totalUsers cuentas', style: AppTheme.bodyStyle()),
             ],
           ),
         ),
@@ -392,57 +386,14 @@ class _UsersTabState extends State<_UsersTab> {
         FilledButton.icon(
           onPressed: () => _showUserForm(),
           icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
-          label: const Text('Crear usuario'),
+          label: const Text('Nuevo usuario'),
           style: FilledButton.styleFrom(
             backgroundColor: AppColors.primary,
-            foregroundColor: Colors.black,
+            foregroundColor: Colors.white,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           ),
         ),
       ],
-    );
-  }
-
-  Widget _buildSummary(List<Map<String, dynamic>> users) {
-    final activeCount = users
-        .where((user) => user['is_active'] != false)
-        .length;
-    final adminCount = users
-        .where((user) => user['role']?.toString() == 'admin')
-        .length;
-    final items = [
-      _UserSummaryItem(
-        label: 'Total de cuentas',
-        value: users.length,
-        icon: Icons.people_alt_outlined,
-        color: AppColors.primary,
-      ),
-      _UserSummaryItem(
-        label: 'Activas',
-        value: activeCount,
-        icon: Icons.check_circle_outline_rounded,
-        color: AppColors.success,
-      ),
-      _UserSummaryItem(
-        label: 'Administradores',
-        value: adminCount,
-        icon: Icons.admin_panel_settings_outlined,
-        color: AppColors.info,
-      ),
-    ];
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final columns = constraints.maxWidth >= 900 ? 3 : 1;
-        final width = (constraints.maxWidth - 12 * (columns - 1)) / columns;
-        return Wrap(
-          spacing: 12,
-          runSpacing: 12,
-          children: items
-              .map((item) => SizedBox(width: width, child: item))
-              .toList(),
-        );
-      },
     );
   }
 
@@ -477,7 +428,12 @@ class _UsersTabState extends State<_UsersTab> {
             ),
           ],
           onChanged: (value) {
-            if (value != null) setState(() => _statusFilter = value);
+            if (value != null) {
+              setState(() {
+                _statusFilter = value;
+                _page = 0;
+              });
+            }
           },
         );
         final role = DropdownButtonFormField<_UserRoleFilter>(
@@ -501,11 +457,27 @@ class _UsersTabState extends State<_UsersTab> {
             ),
           ],
           onChanged: (value) {
-            if (value != null) setState(() => _roleFilter = value);
+            if (value != null) {
+              setState(() {
+                _roleFilter = value;
+                _page = 0;
+              });
+            }
           },
         );
 
         if (narrow) {
+          if (constraints.maxWidth < 480) {
+            return Column(
+              children: [
+                search,
+                const SizedBox(height: 8),
+                status,
+                const SizedBox(height: 8),
+                role,
+              ],
+            );
+          }
           return Column(
             children: [
               search,
@@ -535,35 +507,88 @@ class _UsersTabState extends State<_UsersTab> {
   }
 
   Widget _buildUsersTable(List<Map<String, dynamic>> users) {
-    return Container(
-      decoration: AppTheme.cardDecoration(),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(AppTheme.cardRadius),
-        child: Scrollbar(
-          thumbVisibility: true,
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.only(bottom: 4),
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: DataTable(
-                showCheckboxColumn: false,
-                columns: const [
-                  DataColumn(label: Text('Cuenta')),
-                  DataColumn(label: Text('Rol')),
-                  DataColumn(label: Text('Registro')),
-                  DataColumn(label: Text('Estado')),
-                  DataColumn(label: Text('Acciones')),
-                ],
-                rows: users.map(_buildUserRow).toList(),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 720) {
+          return Container(
+            decoration: AppTheme.cardDecoration(),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(AppTheme.cardRadius),
+              child: ListView.separated(
+                itemCount: users.length,
+                separatorBuilder: (_, _) =>
+                    Divider(height: 1, color: AppColors.divider),
+                itemBuilder: (context, index) =>
+                    _buildCompactUserRow(users[index]),
+              ),
+            ),
+          );
+        }
+
+        const horizontalMargin = 12.0;
+        final tableWidth = constraints.maxWidth < 840
+            ? 840.0
+            : constraints.maxWidth;
+        final columnsWidth = tableWidth - horizontalMargin * 2;
+        final accountWidth = columnsWidth * 0.36;
+        final roleWidth = columnsWidth * 0.18;
+        final registeredWidth = columnsWidth * 0.18;
+        final statusWidth = columnsWidth * 0.16;
+        final actionsWidth = columnsWidth * 0.12;
+
+        return Container(
+          decoration: AppTheme.cardDecoration(),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(AppTheme.cardRadius),
+            child: Scrollbar(
+              thumbVisibility: true,
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: SizedBox(
+                    width: tableWidth,
+                    child: DataTable(
+                      showCheckboxColumn: false,
+                      horizontalMargin: horizontalMargin,
+                      columnSpacing: 0,
+                      columns: [
+                        DataColumn(
+                          columnWidth: FixedColumnWidth(accountWidth),
+                          label: const Text('Cuenta'),
+                        ),
+                        DataColumn(
+                          columnWidth: FixedColumnWidth(roleWidth),
+                          label: const Text('Rol'),
+                        ),
+                        DataColumn(
+                          columnWidth: FixedColumnWidth(registeredWidth),
+                          label: const Text('Registro'),
+                        ),
+                        DataColumn(
+                          columnWidth: FixedColumnWidth(statusWidth),
+                          label: const Text('Estado'),
+                        ),
+                        DataColumn(
+                          columnWidth: FixedColumnWidth(actionsWidth),
+                          label: const Text('Acciones'),
+                        ),
+                      ],
+                      rows: users
+                          .map((user) => _buildUserRow(user, accountWidth))
+                          .toList(),
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
-  DataRow _buildUserRow(Map<String, dynamic> user) {
+  DataRow _buildUserRow(Map<String, dynamic> user, double accountWidth) {
     final id = user['id']?.toString() ?? '';
     final username = _username(user);
     final isActive = user['is_active'] != false;
@@ -577,7 +602,7 @@ class _UsersTabState extends State<_UsersTab> {
       cells: [
         DataCell(
           SizedBox(
-            width: 260,
+            width: accountWidth - 24,
             child: Row(
               children: [
                 ProfileAvatar(
@@ -595,7 +620,7 @@ class _UsersTabState extends State<_UsersTab> {
                         username,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: AppColors.textPrimary,
                           fontWeight: FontWeight.w600,
                         ),
@@ -604,7 +629,7 @@ class _UsersTabState extends State<_UsersTab> {
                         id,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: AppColors.textMuted,
                           fontSize: 11,
                           fontFamily: 'monospace',
@@ -622,7 +647,7 @@ class _UsersTabState extends State<_UsersTab> {
         DataCell(_UserStatusBadge(isActive: isActive)),
         DataCell(
           _busyUserIds.contains(id)
-              ? const SizedBox(
+              ? SizedBox(
                   width: 40,
                   height: 24,
                   child: Padding(
@@ -681,7 +706,7 @@ class _UsersTabState extends State<_UsersTab> {
                       ),
                     ),
                     if (!isSelf)
-                      const PopupMenuItem(
+                      PopupMenuItem(
                         value: _UserRowAction.delete,
                         child: ListTile(
                           dense: true,
@@ -696,7 +721,7 @@ class _UsersTabState extends State<_UsersTab> {
                         ),
                       ),
                   ],
-                  child: const Padding(
+                  child: Padding(
                     padding: EdgeInsets.all(8),
                     child: Icon(
                       Icons.more_horiz_rounded,
@@ -706,6 +731,123 @@ class _UsersTabState extends State<_UsersTab> {
                 ),
         ),
       ],
+    );
+  }
+
+  Widget _buildCompactUserRow(Map<String, dynamic> user) {
+    final id = user['id']?.toString() ?? '';
+    final username = _username(user);
+    final isActive = user['is_active'] != false;
+    final role = user['role']?.toString() ?? 'user';
+    final isSelf = id == Supabase.instance.client.auth.currentUser?.id;
+    final isBusy = _busyUserIds.contains(id);
+
+    return InkWell(
+      onTap: isBusy ? null : () => _showUserDetails(user),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        child: Row(
+          children: [
+            ProfileAvatar(
+              name: username,
+              avatarUrl: user['avatar_url']?.toString(),
+              radius: 17,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    username,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: AppColors.textPrimary,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      _UserRoleBadge(role: role),
+                      _UserStatusBadge(isActive: isActive),
+                      Text(
+                        _formatDate(user['created_at']?.toString()),
+                        style: TextStyle(
+                          color: AppColors.textSecondary,
+                          fontSize: 11,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 4),
+            if (isBusy)
+              SizedBox(
+                width: 36,
+                height: 36,
+                child: Padding(
+                  padding: const EdgeInsets.all(9),
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: AppColors.primary,
+                  ),
+                ),
+              )
+            else
+              PopupMenuButton<_UserRowAction>(
+                tooltip: 'Acciones de $username',
+                onSelected: (action) {
+                  switch (action) {
+                    case _UserRowAction.details:
+                      _showUserDetails(user);
+                      break;
+                    case _UserRowAction.edit:
+                      _showUserForm(user: user);
+                      break;
+                    case _UserRowAction.toggleStatus:
+                      _toggleUserStatus(user);
+                      break;
+                    case _UserRowAction.delete:
+                      _deleteUser(user);
+                      break;
+                  }
+                },
+                itemBuilder: (context) => [
+                  const PopupMenuItem(
+                    value: _UserRowAction.details,
+                    child: Text('Ver detalles'),
+                  ),
+                  const PopupMenuItem(
+                    value: _UserRowAction.edit,
+                    child: Text('Editar cuenta'),
+                  ),
+                  PopupMenuItem(
+                    value: _UserRowAction.toggleStatus,
+                    child: Text(isActive ? 'Desactivar' : 'Reactivar'),
+                  ),
+                  if (!isSelf)
+                    const PopupMenuItem(
+                      value: _UserRowAction.delete,
+                      child: Text('Eliminar cuenta'),
+                    ),
+                ],
+                child: const SizedBox(
+                  width: 36,
+                  height: 36,
+                  child: Icon(Icons.more_horiz_rounded),
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -721,7 +863,7 @@ class _UsersTabState extends State<_UsersTab> {
         children: [
           Text(
             '$first–$last de $totalCount',
-            style: const TextStyle(color: AppColors.textSecondary),
+            style: TextStyle(color: AppColors.textSecondary),
           ),
           const SizedBox(width: 12),
           IconButton(
@@ -731,7 +873,7 @@ class _UsersTabState extends State<_UsersTab> {
           ),
           Text(
             '${_page + 1} / $pageCount',
-            style: const TextStyle(color: AppColors.textSecondary),
+            style: TextStyle(color: AppColors.textSecondary),
           ),
           IconButton(
             tooltip: 'Página siguiente',
@@ -767,55 +909,6 @@ class _UsersTabState extends State<_UsersTab> {
 enum _UserRowAction { details, edit, toggleStatus, delete }
 
 enum _UserDetailsAction { edit, toggleStatus, delete }
-
-class _UserSummaryItem extends StatelessWidget {
-  final String label;
-  final int value;
-  final IconData icon;
-  final Color color;
-
-  const _UserSummaryItem({
-    required this.label,
-    required this.value,
-    required this.icon,
-    required this.color,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(15),
-      decoration: AppTheme.cardDecoration(),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(9),
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(11),
-            ),
-            child: Icon(icon, size: 20, color: color),
-          ),
-          const SizedBox(width: 12),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                value.toString(),
-                style: const TextStyle(
-                  color: AppColors.textPrimary,
-                  fontSize: 19,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              Text(label, style: AppTheme.bodyStyle().copyWith(fontSize: 12)),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
 
 class _UserStatusBadge extends StatelessWidget {
   final bool isActive;
@@ -934,17 +1027,20 @@ class _UserFormDialogState extends State<_UserFormDialog> {
   @override
   Widget build(BuildContext context) {
     final title = widget.isCreating ? 'Crear cuenta' : 'Editar cuenta';
+    final dialogWidth = (MediaQuery.sizeOf(context).width - 48)
+        .clamp(0.0, 440.0)
+        .toDouble();
     return AlertDialog(
       backgroundColor: AppColors.surface,
       title: Text(
         title,
-        style: const TextStyle(
+        style: TextStyle(
           color: AppColors.textPrimary,
           fontWeight: FontWeight.w700,
         ),
       ),
       content: SizedBox(
-        width: 440,
+        width: dialogWidth,
         child: Form(
           key: _formKey,
           child: SingleChildScrollView(
@@ -1041,7 +1137,7 @@ class _UserFormDialogState extends State<_UserFormDialog> {
           label: Text(widget.isCreating ? 'Crear cuenta' : 'Guardar cambios'),
           style: FilledButton.styleFrom(
             backgroundColor: AppColors.primary,
-            foregroundColor: Colors.black,
+            foregroundColor: Colors.white,
           ),
         ),
       ],
@@ -1089,7 +1185,7 @@ class _UserDetailsDialog extends StatelessWidget {
                   displayName,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: AppColors.textPrimary,
                     fontSize: 17,
                     fontWeight: FontWeight.w700,
@@ -1152,7 +1248,7 @@ class _UserDetailsDialog extends StatelessWidget {
           label: const Text('Editar'),
           style: FilledButton.styleFrom(
             backgroundColor: AppColors.primary,
-            foregroundColor: Colors.black,
+            foregroundColor: Colors.white,
           ),
         ),
       ],
@@ -1180,7 +1276,7 @@ class _UserDetailRow extends StatelessWidget {
             width: 105,
             child: Text(
               label,
-              style: const TextStyle(
+              style: TextStyle(
                 color: AppColors.textSecondary,
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
@@ -1190,10 +1286,7 @@ class _UserDetailRow extends StatelessWidget {
           Expanded(
             child: SelectableText(
               label == 'Registrado' ? _formatDate(displayValue) : displayValue,
-              style: const TextStyle(
-                color: AppColors.textPrimary,
-                fontSize: 13,
-              ),
+              style: TextStyle(color: AppColors.textPrimary, fontSize: 13),
             ),
           ),
         ],

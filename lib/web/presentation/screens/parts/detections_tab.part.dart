@@ -51,7 +51,10 @@ class _DetectionsTab extends StatefulWidget {
 }
 
 class _DetectionsTabState extends State<_DetectionsTab> {
+  static const int _pageSize = 20;
+
   String _searchQuery = '';
+  int _page = 0;
   final ScrollController _scrollController = ScrollController();
 
   @override
@@ -70,7 +73,7 @@ class _DetectionsTabState extends State<_DetectionsTab> {
       future: widget.detectionsFuture,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(
+          return Center(
             child: CircularProgressIndicator(color: AppColors.primary),
           );
         }
@@ -107,51 +110,73 @@ class _DetectionsTabState extends State<_DetectionsTab> {
           return matchesQuery;
         }).toList();
 
+        final pageCount = (filtered.length / _pageSize).ceil();
+        if (pageCount > 0 && _page >= pageCount) _page = pageCount - 1;
+        if (pageCount == 0) _page = 0;
+        final start = _page * _pageSize;
+        final end = start + _pageSize < filtered.length
+            ? start + _pageSize
+            : filtered.length;
+        final pageDetections = filtered.sublist(start, end);
+
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: FilterBar(
-                    searchHint:
-                        'Buscar por especie, nombre científico o usuario...',
-                    onSearchChanged: (q) =>
-                        setState(() => _searchQuery = q.toLowerCase().trim()),
-                    totalCount: filtered.length,
-                  ),
-                ),
-                const SizedBox(width: 16),
-                ElevatedButton.icon(
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final exportButton = ElevatedButton.icon(
                   onPressed: filtered.isEmpty
                       ? null
                       : () => _exportToCSV(filtered),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary.withValues(alpha: 0.12),
-                    foregroundColor: AppColors.primary,
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white,
                     elevation: 0,
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 22,
+                      horizontal: 16,
+                      vertical: 16,
                     ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(AppTheme.cardRadius),
-                      side: BorderSide(
-                        color: AppColors.primary.withValues(alpha: 0.45),
-                        width: 1.2,
+                  ),
+                  icon: const Icon(Icons.download_rounded, size: 18),
+                  label: const Text('Exportar'),
+                );
+
+                if (constraints.maxWidth < 700) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      FilterBar(
+                        searchHint: 'Buscar especie o usuario',
+                        onSearchChanged: (q) => setState(() {
+                          _searchQuery = q.toLowerCase().trim();
+                          _page = 0;
+                        }),
+                        totalCount: filtered.length,
+                      ),
+                      const SizedBox(height: 10),
+                      exportButton,
+                    ],
+                  );
+                }
+
+                return Row(
+                  children: [
+                    Expanded(
+                      child: FilterBar(
+                        searchHint:
+                            'Buscar especie, nombre científico o usuario',
+                        onSearchChanged: (q) => setState(() {
+                          _searchQuery = q.toLowerCase().trim();
+                          _page = 0;
+                        }),
+                        totalCount: filtered.length,
                       ),
                     ),
-                  ),
-                  icon: const Icon(Icons.download_rounded, size: 19),
-                  label: const Text(
-                    'Exportar CSV',
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 13.5,
-                    ),
-                  ),
-                ),
-              ],
+                    const SizedBox(width: 12),
+                    exportButton,
+                  ],
+                );
+              },
             ),
             const SizedBox(height: 16),
             Expanded(
@@ -171,62 +196,61 @@ class _DetectionsTabState extends State<_DetectionsTab> {
                         child: Column(
                           children: [
                             // CABECERA DE LA TABLA MODERNA
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 20,
-                                vertical: 14,
-                              ),
-                              decoration: const BoxDecoration(
-                                color: AppColors.surfaceElevated,
-                                border: Border(
-                                  bottom: BorderSide(
-                                    color: AppColors.divider,
-                                    width: 1,
+                            if (MediaQuery.sizeOf(context).width >= 900)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 20,
+                                  vertical: 14,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.surfaceElevated,
+                                  border: Border(
+                                    bottom: BorderSide(
+                                      color: AppColors.divider,
+                                      width: 1,
+                                    ),
                                   ),
                                 ),
-                              ),
-                              child: const Row(
-                                children: [
-                                  SizedBox(
-                                    width: 64,
-                                    child: _TableHeaderLabel('FOTO'),
-                                  ),
-                                  Expanded(
-                                    flex: 3,
-                                    child: _TableHeaderLabel(
-                                      'ESPECIE IDENTIFICADA',
+                                child: const Row(
+                                  children: [
+                                    SizedBox(
+                                      width: 64,
+                                      child: _TableHeaderLabel('FOTO'),
                                     ),
-                                  ),
-                                  Expanded(
-                                    flex: 2,
-                                    child: _TableHeaderLabel('RAREZA'),
-                                  ),
-                                  Expanded(
-                                    flex: 2,
-                                    child: _TableHeaderLabel('EXPLORADOR'),
-                                  ),
-                                  Expanded(
-                                    flex: 2,
-                                    child: _TableHeaderLabel('CONFIANZA IA'),
-                                  ),
-                                  Expanded(
-                                    flex: 3,
-                                    child: _TableHeaderLabel('COORDENADAS GPS'),
-                                  ),
-                                  Expanded(
-                                    flex: 2,
-                                    child: _TableHeaderLabel('FECHA Y HORA'),
-                                  ),
-                                  SizedBox(
-                                    width: 96,
-                                    child: Align(
-                                      alignment: Alignment.centerRight,
-                                      child: _TableHeaderLabel('ACCIONES'),
+                                    Expanded(
+                                      flex: 3,
+                                      child: _TableHeaderLabel('ESPECIE'),
                                     ),
-                                  ),
-                                ],
+                                    Expanded(
+                                      flex: 2,
+                                      child: _TableHeaderLabel('HÁBITAT'),
+                                    ),
+                                    Expanded(
+                                      flex: 2,
+                                      child: _TableHeaderLabel('EXPLORADOR'),
+                                    ),
+                                    Expanded(
+                                      flex: 2,
+                                      child: _TableHeaderLabel('CONFIANZA'),
+                                    ),
+                                    Expanded(
+                                      flex: 3,
+                                      child: _TableHeaderLabel('UBICACIÓN'),
+                                    ),
+                                    Expanded(
+                                      flex: 2,
+                                      child: _TableHeaderLabel('FECHA Y HORA'),
+                                    ),
+                                    SizedBox(
+                                      width: 96,
+                                      child: Align(
+                                        alignment: Alignment.centerRight,
+                                        child: _TableHeaderLabel('ACCIONES'),
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
-                            ),
                             // CUERPO DE LA TABLA CON SCROLL Y HOVER
                             Expanded(
                               child: Scrollbar(
@@ -238,7 +262,7 @@ class _DetectionsTabState extends State<_DetectionsTab> {
                                 child: ListView.separated(
                                   controller: _scrollController,
                                   padding: const EdgeInsets.only(right: 10),
-                                  itemCount: filtered.length,
+                                  itemCount: pageDetections.length,
                                   separatorBuilder: (_, _) => Divider(
                                     color: AppColors.divider.withValues(
                                       alpha: 0.45,
@@ -246,7 +270,7 @@ class _DetectionsTabState extends State<_DetectionsTab> {
                                     height: 1,
                                   ),
                                   itemBuilder: (context, index) {
-                                    final detection = filtered[index];
+                                    final detection = pageDetections[index];
                                     return _ModernDetectionRow(
                                       detection: detection,
                                       onViewDetail: () =>
@@ -259,6 +283,13 @@ class _DetectionsTabState extends State<_DetectionsTab> {
                                   },
                                 ),
                               ),
+                            ),
+                            _LocalPagination(
+                              count: filtered.length,
+                              pageSize: _pageSize,
+                              page: _page,
+                              onPageChanged: (page) =>
+                                  setState(() => _page = page),
                             ),
                           ],
                         ),
@@ -280,7 +311,7 @@ class _TableHeaderLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Text(
       text,
-      style: const TextStyle(
+      style: TextStyle(
         color: AppColors.textSecondary,
         fontSize: 11,
         fontWeight: FontWeight.w700,
@@ -328,6 +359,71 @@ class _ModernDetectionRowState extends State<_ModernDetectionRow> {
     final coords = hasGps
         ? '${lat.toStringAsFixed(3)}, ${lng.toStringAsFixed(3)}'
         : 'No disponible';
+
+    if (MediaQuery.sizeOf(context).width < 900) {
+      return InkWell(
+        onTap: widget.onViewDetail,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: Row(
+            children: [
+              DetectionThumbnail(
+                imagePath: detection['image_path']?.toString(),
+                size: 42,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      commonName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: AppColors.textPrimary,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(username, style: AppTheme.bodyStyle()),
+                        ConfidenceChip(percent: confidence),
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      '$createdAt · $coords',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: AppColors.textSecondary,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: 'Eliminar registro',
+                onPressed: widget.onDelete,
+                visualDensity: VisualDensity.compact,
+                icon: Icon(
+                  Icons.delete_outline_rounded,
+                  color: AppColors.error,
+                  size: 19,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
 
     return MouseRegion(
       onEnter: (_) => setState(() => _isHovered = true),
@@ -378,7 +474,7 @@ class _ModernDetectionRowState extends State<_ModernDetectionRow> {
                           Flexible(
                             child: Text(
                               commonName,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 color: AppColors.textPrimary,
                                 fontWeight: FontWeight.bold,
                                 fontSize: 14,
@@ -406,7 +502,7 @@ class _ModernDetectionRowState extends State<_ModernDetectionRow> {
                         scientificName.isNotEmpty
                             ? scientificName
                             : 'Especie registrada',
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: AppColors.textSecondary,
                           fontSize: 12,
                           fontStyle: FontStyle.italic,
@@ -447,7 +543,7 @@ class _ModernDetectionRowState extends State<_ModernDetectionRow> {
                     Expanded(
                       child: Text(
                         username,
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: AppColors.textPrimary,
                           fontSize: 13,
                           fontWeight: FontWeight.w500,
@@ -522,7 +618,7 @@ class _ModernDetectionRowState extends State<_ModernDetectionRow> {
                 flex: 2,
                 child: Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.schedule_rounded,
                       size: 13,
                       color: AppColors.textSecondary,
@@ -531,7 +627,7 @@ class _ModernDetectionRowState extends State<_ModernDetectionRow> {
                     Expanded(
                       child: Text(
                         createdAt,
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: AppColors.textSecondary,
                           fontSize: 12.5,
                         ),

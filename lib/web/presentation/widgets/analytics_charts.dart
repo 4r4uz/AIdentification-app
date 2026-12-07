@@ -91,8 +91,8 @@ class _DetectionsByDayChartState extends State<_DetectionsByDayChart> {
             children: [
               Expanded(
                 child: Text(
-                  'Actividad de Avistamientos (Últimos $_selectedDays días)',
-                  style: const TextStyle(
+                  'Avistamientos · $_selectedDays días',
+                  style: TextStyle(
                     color: AppColors.textPrimary,
                     fontSize: 15,
                     fontWeight: FontWeight.bold,
@@ -133,7 +133,7 @@ class _DetectionsByDayChartState extends State<_DetectionsByDayChart> {
                       final day = days[group.x.toInt()];
                       return BarTooltipItem(
                         '${day.day}/${day.month}\n',
-                        const TextStyle(
+                        TextStyle(
                           color: AppColors.textSecondary,
                           fontSize: 11,
                           fontWeight: FontWeight.w500,
@@ -141,7 +141,7 @@ class _DetectionsByDayChartState extends State<_DetectionsByDayChart> {
                         children: [
                           TextSpan(
                             text: '${rod.toY.toInt()} registros',
-                            style: const TextStyle(
+                            style: TextStyle(
                               color: AppColors.primary,
                               fontSize: 13,
                               fontWeight: FontWeight.bold,
@@ -178,7 +178,7 @@ class _DetectionsByDayChartState extends State<_DetectionsByDayChart> {
                           padding: const EdgeInsets.only(top: 8),
                           child: Text(
                             '${d.day}/${d.month}',
-                            style: const TextStyle(
+                            style: TextStyle(
                               color: AppColors.textSecondary,
                               fontSize: 11,
                             ),
@@ -194,7 +194,7 @@ class _DetectionsByDayChartState extends State<_DetectionsByDayChart> {
                       interval: (maxY / 4).ceilToDouble(),
                       getTitlesWidget: (value, meta) => Text(
                         value.toInt().toString(),
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: AppColors.textSecondary,
                           fontSize: 11,
                         ),

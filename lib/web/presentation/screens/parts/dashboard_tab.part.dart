@@ -46,6 +46,22 @@ class _DashboardTabState extends State<_DashboardTab> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Resumen operativo',
+                    style: AppTheme.headingStyle(),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Actualizar resumen',
+                  onPressed: widget.onRetry,
+                  icon: const Icon(Icons.refresh_rounded, size: 20),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
             FutureBuilder<DashboardStats>(
               future: widget.statsFuture,
               builder: (context, snapshot) {
@@ -62,12 +78,12 @@ class _DashboardTabState extends State<_DashboardTab> {
                 return _KpiRow(stats: stats, onSelectTab: widget.onSelectTab);
               },
             ),
-            const SizedBox(height: 28),
+            const SizedBox(height: 20),
             FutureBuilder<List<Map<String, dynamic>>>(
               future: widget.allDetectionsFuture,
               builder: (context, snapshot) {
                 if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const SizedBox(
+                  return SizedBox(
                     height: 300,
                     child: Center(
                       child: CircularProgressIndicator(
@@ -76,22 +92,27 @@ class _DashboardTabState extends State<_DashboardTab> {
                     ),
                   );
                 }
-                return AnalyticsChartsSection(detections: snapshot.data ?? []);
+                final detections =
+                    snapshot.data ?? const <Map<String, dynamic>>[];
+                return _SummaryAnalyticsGrid(
+                  detections: detections,
+                  onViewAllTap: widget.onViewAllTap,
+                );
               },
             ),
-            const SizedBox(height: 28),
+            const SizedBox(height: 20),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text('Últimos avistamientos', style: AppTheme.headingStyle()),
+                Text('Últimos registros', style: AppTheme.headingStyle()),
                 TextButton.icon(
                   onPressed: widget.onViewAllTap,
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.arrow_forward,
                     size: 16,
                     color: AppColors.primary,
                   ),
-                  label: const Text(
+                  label: Text(
                     'Ver todos',
                     style: TextStyle(
                       color: AppColors.primary,
@@ -106,7 +127,7 @@ class _DashboardTabState extends State<_DashboardTab> {
               future: widget.recentDetectionsFuture,
               builder: (context, snapshot) {
                 if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const Padding(
+                  return Padding(
                     padding: EdgeInsets.symmetric(vertical: 40),
                     child: Center(
                       child: CircularProgressIndicator(
@@ -162,32 +183,36 @@ class _KpiRow extends StatelessWidget {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final crossAxisCount = constraints.maxWidth > 900 ? 4 : 2;
+        final crossAxisCount = constraints.maxWidth > 1100
+            ? 4
+            : constraints.maxWidth > 620
+            ? 2
+            : 1;
         final cards = [
           _KpiCard(
             icon: Icons.travel_explore_outlined,
-            label: 'Total Detecciones',
+            label: 'Registros totales',
             value: stats.totalDetections.toString(),
             color: AppColors.primary,
             onTap: () => onSelectTab(AdminTab.detections),
           ),
           _KpiCard(
             icon: Icons.pets_outlined,
-            label: 'Especies en Catálogo',
+            label: 'Especies registradas',
             value: stats.totalSpecies.toString(),
             color: AppColors.confidenceHigh,
             onTap: () => onSelectTab(AdminTab.species),
           ),
           _KpiCard(
             icon: Icons.people_alt_outlined,
-            label: 'Usuarios Registrados',
+            label: 'Cuentas totales',
             value: stats.totalUsers.toString(),
             color: AppColors.warning,
             onTap: () => onSelectTab(AdminTab.users),
           ),
           _KpiCard(
             icon: Icons.auto_awesome_outlined,
-            label: 'Confianza Promedio IA',
+            label: 'Confianza media IA',
             value: '${confidencePercent.toStringAsFixed(1)}%',
             color: AppColors.confidenceMedium,
             onTap: () => onSelectTab(AdminTab.detections),
@@ -198,9 +223,9 @@ class _KpiRow extends StatelessWidget {
           crossAxisCount: crossAxisCount,
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
-          mainAxisSpacing: 16,
-          crossAxisSpacing: 16,
-          childAspectRatio: 2.1,
+          mainAxisSpacing: 12,
+          crossAxisSpacing: 12,
+          childAspectRatio: constraints.maxWidth > 620 ? 3.2 : 5.0,
           children: cards,
         );
       },
@@ -233,18 +258,11 @@ class _KpiCard extends StatelessWidget {
           borderRadius: BorderRadius.circular(AppTheme.cardRadius),
           onTap: onTap,
           child: Padding(
-            padding: AppTheme.cardPadding,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             child: Row(
               children: [
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: color.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Icon(icon, color: color, size: 22),
-                ),
-                const SizedBox(width: 14),
+                Container(width: 3, height: 42, color: color),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -252,9 +270,9 @@ class _KpiCard extends StatelessWidget {
                     children: [
                       Text(
                         value,
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: AppColors.textPrimary,
-                          fontSize: 24,
+                          fontSize: 22,
                           fontWeight: FontWeight.bold,
                         ),
                         overflow: TextOverflow.ellipsis,
@@ -277,6 +295,283 @@ class _KpiCard extends StatelessWidget {
   }
 }
 
+class _SummaryAnalyticsGrid extends StatelessWidget {
+  final List<Map<String, dynamic>> detections;
+  final VoidCallback onViewAllTap;
+
+  const _SummaryAnalyticsGrid({
+    required this.detections,
+    required this.onViewAllTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final withGps = detections.where((d) {
+      return d['location_lat'] != null && d['location_lng'] != null;
+    }).length;
+    final lowConfidence = detections.where((d) {
+      final confidence = _normalizeConfidence(d['confidence']);
+      return confidence > 0 && confidence < 60;
+    }).length;
+
+    final speciesCounts = <String, int>{};
+    for (final detection in detections) {
+      final species = detection['species'] as Map<String, dynamic>?;
+      final name = species?['name_common']?.toString().trim();
+      if (name == null || name.isEmpty) continue;
+      speciesCounts[name] = (speciesCounts[name] ?? 0) + 1;
+    }
+    final topSpecies = speciesCounts.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+
+    final now = DateTime.now();
+    final cutoff = now.subtract(const Duration(days: 7));
+    final last7Days = detections.where((d) {
+      final raw = d['created_at']?.toString();
+      if (raw == null) return false;
+      try {
+        return DateTime.parse(raw).toLocal().isAfter(cutoff);
+      } catch (_) {
+        return false;
+      }
+    }).length;
+
+    final gpsCoverage = detections.isEmpty
+        ? 0.0
+        : withGps * 100 / detections.length;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final useWideLayout = constraints.maxWidth >= 920;
+        final chart = AnalyticsChartsSection(detections: detections);
+        final sideCards = Column(
+          children: [
+            _SummaryMetricCard(
+              label: 'Actividad 7 días',
+              value: '$last7Days',
+              detail: 'registros recientes',
+              icon: Icons.calendar_today_outlined,
+              onTap: onViewAllTap,
+            ),
+            const SizedBox(height: 10),
+            _SummaryMetricCard(
+              label: 'Cobertura GPS',
+              value: '${gpsCoverage.toStringAsFixed(0)}%',
+              detail: '$withGps de ${detections.length} muestras',
+              icon: Icons.location_on_outlined,
+              onTap: onViewAllTap,
+            ),
+            const SizedBox(height: 10),
+            _SummaryMetricCard(
+              label: 'Revisar confianza',
+              value: '$lowConfidence',
+              detail: 'por debajo del 60%',
+              icon: Icons.warning_amber_rounded,
+              tone: AppColors.warning,
+              onTap: onViewAllTap,
+            ),
+          ],
+        );
+
+        if (!useWideLayout) {
+          return Column(
+            children: [
+              chart,
+              const SizedBox(height: 12),
+              sideCards,
+              const SizedBox(height: 12),
+              _TopSpeciesPanel(entries: topSpecies.take(5).toList()),
+            ],
+          );
+        }
+
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(flex: 3, child: chart),
+            const SizedBox(width: 12),
+            SizedBox(width: 270, child: sideCards),
+            const SizedBox(width: 12),
+            Expanded(
+              flex: 2,
+              child: _TopSpeciesPanel(entries: topSpecies.take(5).toList()),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _SummaryMetricCard extends StatelessWidget {
+  final String label;
+  final String value;
+  final String detail;
+  final IconData icon;
+  final Color? tone;
+  final VoidCallback onTap;
+
+  const _SummaryMetricCard({
+    required this.label,
+    required this.value,
+    required this.detail,
+    required this.icon,
+    required this.onTap,
+    this.tone,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final color = tone ?? AppColors.primary;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        height: 90,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: AppColors.divider),
+        ),
+        child: Row(
+          children: [
+            Container(width: 3, height: 44, color: color),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(label, style: AppTheme.bodyStyle()),
+                  const SizedBox(height: 2),
+                  Text(
+                    value,
+                    style: TextStyle(
+                      color: AppColors.textPrimary,
+                      fontSize: 19,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  Text(
+                    detail,
+                    style: TextStyle(
+                      color: AppColors.textSecondary,
+                      fontSize: 11,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Icon(icon, size: 20, color: color),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TopSpeciesPanel extends StatelessWidget {
+  final List<MapEntry<String, int>> entries;
+
+  const _TopSpeciesPanel({required this.entries});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 300,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: AppColors.divider),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Especies frecuentes',
+            style: TextStyle(
+              color: AppColors.textPrimary,
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Muestra reciente',
+            style: TextStyle(color: AppColors.textSecondary, fontSize: 11),
+          ),
+          const SizedBox(height: 14),
+          if (entries.isEmpty)
+            Expanded(
+              child: Center(
+                child: Text(
+                  'Sin datos',
+                  style: TextStyle(color: AppColors.textSecondary),
+                ),
+              ),
+            )
+          else
+            Expanded(
+              child: Column(
+                children: entries.map((entry) {
+                  final maxCount = entries.first.value;
+                  final ratio = maxCount == 0 ? 0.0 : entry.value / maxCount;
+                  return Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  entry.key,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: AppColors.textPrimary,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                              Text(
+                                '${entry.value}',
+                                style: TextStyle(
+                                  color: AppColors.textSecondary,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(3),
+                            child: LinearProgressIndicator(
+                              value: ratio,
+                              minHeight: 5,
+                              color: AppColors.primary,
+                              backgroundColor: AppColors.surfaceElevated,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 class _KpiRowSkeleton extends StatelessWidget {
   const _KpiRowSkeleton();
 
@@ -284,14 +579,18 @@ class _KpiRowSkeleton extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final crossAxisCount = constraints.maxWidth > 900 ? 4 : 2;
+        final crossAxisCount = constraints.maxWidth > 1100
+            ? 4
+            : constraints.maxWidth > 620
+            ? 2
+            : 1;
         return GridView.count(
           crossAxisCount: crossAxisCount,
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
-          mainAxisSpacing: 16,
-          crossAxisSpacing: 16,
-          childAspectRatio: 2.1,
+          mainAxisSpacing: 12,
+          crossAxisSpacing: 12,
+          childAspectRatio: constraints.maxWidth > 620 ? 3.2 : 5.0,
           children: List.generate(
             4,
             (_) => Container(
@@ -299,7 +598,7 @@ class _KpiRowSkeleton extends StatelessWidget {
                 color: AppColors.surface,
                 borderRadius: BorderRadius.circular(AppTheme.cardRadius),
               ),
-              child: const Center(
+              child: Center(
                 child: SizedBox(
                   width: 20,
                   height: 20,
@@ -334,20 +633,24 @@ class _RecentDetectionTile extends StatelessWidget {
     final createdAt = _formatDate(detection['created_at']?.toString());
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      decoration: AppTheme.cardDecoration(),
+      margin: const EdgeInsets.only(bottom: 8),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: AppColors.divider),
+      ),
       child: InkWell(
         borderRadius: BorderRadius.circular(AppTheme.cardRadius),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           child: Row(
             children: [
               DetectionThumbnail(
                 imagePath: detection['image_path']?.toString(),
-                size: 48,
+                size: 44,
               ),
-              const SizedBox(width: 14),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -357,7 +660,7 @@ class _RecentDetectionTile extends StatelessWidget {
                         Flexible(
                           child: Text(
                             commonName,
-                            style: const TextStyle(
+                            style: TextStyle(
                               color: AppColors.textPrimary,
                               fontSize: 15,
                               fontWeight: FontWeight.bold,
@@ -378,10 +681,10 @@ class _RecentDetectionTile extends StatelessWidget {
               const SizedBox(width: 12),
               ConfidenceChip(percent: confidence),
               const SizedBox(width: 8),
-              const Icon(
+              Icon(
                 Icons.chevron_right,
                 color: AppColors.textSecondary,
-                size: 20,
+                size: 18,
               ),
             ],
           ),

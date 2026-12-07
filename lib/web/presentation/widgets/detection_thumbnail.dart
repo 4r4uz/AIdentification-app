@@ -52,7 +52,7 @@ class DetectionThumbnail extends StatelessWidget {
                 fit: BoxFit.cover,
                 loadingBuilder: (context, child, progress) {
                   if (progress == null) return child;
-                  return const Center(
+                  return  Center(
                     child: SizedBox(
                       width: 16,
                       height: 16,
@@ -63,13 +63,13 @@ class DetectionThumbnail extends StatelessWidget {
                     ),
                   );
                 },
-                errorBuilder: (context, error, stackTrace) => const Icon(
+                errorBuilder: (context, error, stackTrace) =>  Icon(
                   Icons.pets_outlined,
                   color: AppColors.textSecondary,
                   size: 20,
                 ),
               )
-            : const Icon(
+            :  Icon(
                 Icons.pets_outlined,
                 color: AppColors.textSecondary,
                 size: 20,

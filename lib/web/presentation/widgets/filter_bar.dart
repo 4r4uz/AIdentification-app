@@ -31,17 +31,17 @@ class FilterBar extends StatelessWidget {
             width: 340,
             child: TextField(
               onChanged: onSearchChanged,
-              style: const TextStyle(
+              style:  TextStyle(
                 color: AppColors.textPrimary,
                 fontSize: 13.5,
               ),
               decoration: InputDecoration(
                 hintText: searchHint,
-                hintStyle: const TextStyle(
+                hintStyle:  TextStyle(
                   color: AppColors.textSecondary,
                   fontSize: 13,
                 ),
-                prefixIcon: const Icon(
+                prefixIcon:  Icon(
                   Icons.search,
                   color: AppColors.textSecondary,
                   size: 18,
@@ -66,7 +66,7 @@ class FilterBar extends StatelessWidget {
             children: [
               Text(
                 '$totalCount resultados',
-                style: const TextStyle(
+                style:  TextStyle(
                   color: AppColors.textSecondary,
                   fontSize: 12.5,
                 ),

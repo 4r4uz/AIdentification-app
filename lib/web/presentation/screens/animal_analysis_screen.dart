@@ -35,7 +35,6 @@ class _AnimalAnalysisScreenState extends State<AnimalAnalysisScreen> {
   int _sourceWidth = 0;
   int _sourceHeight = 0;
   int _maxDimension = 1280;
-  bool _isDropHovering = false;
   bool _isPreparingImage = false;
   bool _isAnalyzing = false;
 
@@ -232,14 +231,12 @@ class _AnimalAnalysisScreenState extends State<AnimalAnalysisScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _buildHeader(),
-          const SizedBox(height: 18),
           _buildDropZone(),
           if (_isPreparingImage) ...[
             const SizedBox(height: 12),
-            const LinearProgressIndicator(color: AppColors.primary),
+            LinearProgressIndicator(color: AppColors.primary),
             const SizedBox(height: 8),
-            const Text(
+            Text(
               'Leyendo imagen en el navegador…',
               style: TextStyle(color: AppColors.textSecondary),
             ),
@@ -267,95 +264,32 @@ class _AnimalAnalysisScreenState extends State<AnimalAnalysisScreen> {
     );
   }
 
-  Widget _buildHeader() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text(
-          'Laboratorio de identificación',
-          style: TextStyle(
-            color: AppColors.textPrimary,
-            fontSize: 22,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        const SizedBox(height: 6),
-        const Text(
-          'Prueba MegaDetector + SpeciesNet con una imagen local. '
-          'No se crea ningún avistamiento ni se sube la imagen. '
-          'JPEG de hasta 40 MP se reduce al decodificar; otros formatos admiten '
-          'hasta 8 MP y los archivos hasta 25 MB. El laboratorio libera cada '
-          'modelo antes de cargar el siguiente.',
-          style: TextStyle(color: AppColors.textSecondary, height: 1.4),
-        ),
-      ],
-    );
-  }
-
   Widget _buildDropZone() {
     return Container(
-      height: 172,
-      clipBehavior: Clip.antiAlias,
+      height: 96,
       decoration: BoxDecoration(
-        color: _isDropHovering
-            ? AppColors.primary.withValues(alpha: 0.12)
-            : AppColors.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: _isDropHovering ? AppColors.primary : AppColors.divider,
-          width: _isDropHovering ? 2 : 1,
-        ),
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: AppColors.divider),
       ),
       child: Stack(
+        clipBehavior: Clip.hardEdge,
         children: [
+          const Positioned(left: -100, top: -100, child: SizedBox.shrink()),
           DropzoneView(
             operation: DragOperation.copy,
-            cursor: CursorType.grab,
+            cursor: CursorType.pointer,
             mime: const ['image/*'],
             onCreated: (controller) => _dropzoneController = controller,
-            onHover: () => setState(() => _isDropHovering = true),
-            onLeave: () => setState(() => _isDropHovering = false),
-            onDropFile: (file) {
-              setState(() => _isDropHovering = false);
-              unawaited(_loadImage(file));
-            },
             onError: (message) {
               if (message != null) _showError('Error de carga: $message');
             },
           ),
-          IgnorePointer(
-            child: Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    _isDropHovering
-                        ? Icons.file_download_done_rounded
-                        : Icons.cloud_upload_outlined,
-                    color: AppColors.primary,
-                    size: 36,
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    _isDropHovering
-                        ? 'Suelta la imagen para cargarla'
-                        : 'Arrastra una imagen aquí',
-                    style: const TextStyle(
-                      color: AppColors.textPrimary,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          Positioned(
-            right: 12,
-            bottom: 10,
-            child: TextButton.icon(
+          Center(
+            child: FilledButton.icon(
               onPressed: _isPreparingImage || _isAnalyzing ? null : _pickImage,
-              icon: const Icon(Icons.folder_open_outlined, size: 18),
-              label: const Text('Elegir archivo'),
+              icon: const Icon(Icons.upload_file_outlined, size: 18),
+              label: const Text('Seleccionar imagen'),
             ),
           ),
         ],
@@ -375,38 +309,44 @@ class _AnimalAnalysisScreenState extends State<AnimalAnalysisScreen> {
           '$_fileName · ${_formatBytes(_fileSizeBytes)} · '
           '$_sourceWidth × $_sourceHeight px '
           '(preparada a ${image.width} × ${image.height})',
-          style: const TextStyle(color: AppColors.textSecondary),
+          style: TextStyle(color: AppColors.textSecondary),
         ),
-        Row(
-          mainAxisSize: MainAxisSize.min,
+        Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 12,
+          runSpacing: 8,
           children: [
-            const Text(
-              'Máximo lado:',
-              style: TextStyle(color: AppColors.textSecondary),
-            ),
-            const SizedBox(width: 10),
-            DropdownButton<int>(
-              value: _maxDimension,
-              dropdownColor: AppColors.surfaceElevated,
-              style: const TextStyle(color: AppColors.textPrimary),
-              items: const [
-                DropdownMenuItem(value: 0, child: Text('Máxima')),
-                DropdownMenuItem(value: 640, child: Text('640 px')),
-                DropdownMenuItem(value: 960, child: Text('960 px')),
-                DropdownMenuItem(value: 1280, child: Text('1280 px')),
-                DropdownMenuItem(value: 1920, child: Text('1920 px')),
+            Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              children: [
+                Text(
+                  'Máximo lado:',
+                  style: TextStyle(color: AppColors.textSecondary),
+                ),
+                DropdownButton<int>(
+                  value: _maxDimension,
+                  dropdownColor: AppColors.surfaceElevated,
+                  style: TextStyle(color: AppColors.textPrimary),
+                  items: const [
+                    DropdownMenuItem(value: 0, child: Text('Máxima')),
+                    DropdownMenuItem(value: 640, child: Text('640 px')),
+                    DropdownMenuItem(value: 960, child: Text('960 px')),
+                    DropdownMenuItem(value: 1280, child: Text('1280 px')),
+                    DropdownMenuItem(value: 1920, child: Text('1920 px')),
+                  ],
+                  onChanged: _isAnalyzing
+                      ? null
+                      : (value) {
+                          if (value == null) return;
+                          setState(() {
+                            _maxDimension = value;
+                            _report = null;
+                          });
+                        },
+                ),
               ],
-              onChanged: _isAnalyzing
-                  ? null
-                  : (value) {
-                      if (value == null) return;
-                      setState(() {
-                        _maxDimension = value;
-                        _report = null;
-                      });
-                    },
             ),
-            const SizedBox(width: 12),
             FilledButton.icon(
               onPressed: _isAnalyzing || _isPreparingImage
                   ? null
@@ -457,8 +397,11 @@ class _AnimalAnalysisScreenState extends State<AnimalAnalysisScreen> {
   Widget _buildImagePreview() {
     final image = _decodedImage!;
     final detection = _detectionFromReport(_report);
+    final previewHeight = MediaQuery.sizeOf(context).width < 600
+        ? 240.0
+        : 360.0;
     return Container(
-      height: 360,
+      height: previewHeight,
       width: double.infinity,
       decoration: BoxDecoration(
         color: Colors.black,
@@ -500,7 +443,7 @@ class _AnimalAnalysisScreenState extends State<AnimalAnalysisScreen> {
           Expanded(
             child: Text(
               _analysisPhase,
-              style: const TextStyle(color: AppColors.textPrimary),
+              style: TextStyle(color: AppColors.textPrimary),
             ),
           ),
         ],
@@ -526,7 +469,7 @@ class _AnimalAnalysisScreenState extends State<AnimalAnalysisScreen> {
             Expanded(
               child: Text(
                 detected ? 'Resultado del análisis' : 'No se detectó un animal',
-                style: const TextStyle(
+                style: TextStyle(
                   color: AppColors.textPrimary,
                   fontSize: 18,
                   fontWeight: FontWeight.w700,
@@ -586,7 +529,7 @@ class _AnimalAnalysisScreenState extends State<AnimalAnalysisScreen> {
             border: Border.all(color: AppColors.divider),
           ),
           child: ExpansionTile(
-            title: const Text(
+            title: Text(
               'Información completa del análisis (JSON)',
               style: TextStyle(color: AppColors.textPrimary),
             ),
@@ -596,7 +539,7 @@ class _AnimalAnalysisScreenState extends State<AnimalAnalysisScreen> {
             children: [
               SelectableText(
                 json,
-                style: const TextStyle(
+                style: TextStyle(
                   color: AppColors.textSecondary,
                   fontFamily: 'monospace',
                   fontSize: 12,
@@ -621,7 +564,7 @@ class _AnimalAnalysisScreenState extends State<AnimalAnalysisScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             'Clasificaciones alternativas',
             style: TextStyle(
               color: AppColors.textPrimary,
@@ -636,7 +579,7 @@ class _AnimalAnalysisScreenState extends State<AnimalAnalysisScreen> {
                 '${item['name'] ?? 'Sin nombre'} · '
                 '${item['scientific_name'] ?? ''} · '
                 '${_formatConfidence(item['score'])}',
-                style: const TextStyle(color: AppColors.textSecondary),
+                style: TextStyle(color: AppColors.textSecondary),
               ),
             ),
         ],
@@ -667,7 +610,7 @@ class _AnimalAnalysisScreenState extends State<AnimalAnalysisScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             'Tiempos',
             style: TextStyle(
               color: AppColors.textPrimary,
@@ -683,12 +626,12 @@ class _AnimalAnalysisScreenState extends State<AnimalAnalysisScreen> {
                   Expanded(
                     child: Text(
                       entry.key,
-                      style: const TextStyle(color: AppColors.textSecondary),
+                      style: TextStyle(color: AppColors.textSecondary),
                     ),
                   ),
                   Text(
                     _formatDuration(entry.value),
-                    style: const TextStyle(color: AppColors.textPrimary),
+                    style: TextStyle(color: AppColors.textPrimary),
                   ),
                 ],
               ),
@@ -706,10 +649,7 @@ class _AnimalAnalysisScreenState extends State<AnimalAnalysisScreen> {
         borderRadius: BorderRadius.circular(10),
         border: Border.all(color: AppColors.error.withValues(alpha: 0.5)),
       ),
-      child: SelectableText(
-        error,
-        style: const TextStyle(color: AppColors.error),
-      ),
+      child: SelectableText(error, style: TextStyle(color: AppColors.error)),
     );
   }
 
@@ -778,11 +718,11 @@ class _InfoCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: const TextStyle(color: AppColors.textMuted)),
+          Text(label, style: TextStyle(color: AppColors.textMuted)),
           const SizedBox(height: 5),
           Text(
             value,
-            style: const TextStyle(
+            style: TextStyle(
               color: AppColors.textPrimary,
               fontWeight: FontWeight.w600,
             ),

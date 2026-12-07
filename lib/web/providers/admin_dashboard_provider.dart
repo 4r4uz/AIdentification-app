@@ -1,11 +1,12 @@
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../../../supabase/supabase_service.dart';
+import '../../supabase/supabase_service.dart';
 
 enum AdminTab {
   dashboard,
   detections,
+  map,
   animalAnalysis,
   species,
   gamification,
@@ -127,6 +128,38 @@ class AdminDashboardProvider extends ChangeNotifier {
   void resetTabLoadFlags() {
     _speciesLoaded = false;
     _usersLoaded = false;
+    notifyListeners();
+  }
+
+  // ---------------------------------------------------------------------
+  // Estado operativo
+  // ---------------------------------------------------------------------
+  bool _serviceHealthy = true;
+  bool _checkingService = false;
+  Duration? _serviceLatency;
+
+  bool get serviceHealthy => _serviceHealthy;
+  bool get checkingService => _checkingService;
+  Duration? get serviceLatency => _serviceLatency;
+
+  Future<void> checkServiceHealth() async {
+    if (_checkingService) return;
+    _checkingService = true;
+    notifyListeners();
+
+    final stopwatch = Stopwatch()..start();
+    try {
+      await _client.from('profiles').select('id').limit(1);
+      stopwatch.stop();
+      _serviceLatency = stopwatch.elapsed;
+      _serviceHealthy = true;
+    } catch (_) {
+      stopwatch.stop();
+      _serviceLatency = stopwatch.elapsed;
+      _serviceHealthy = false;
+    }
+
+    _checkingService = false;
     notifyListeners();
   }
 
