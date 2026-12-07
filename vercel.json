@@ -1,0 +1,4 @@
+{
+  "buildCommand": "flutter build web --release -t lib/web/main.dart",
+  "outputDirectory": "build/web"
+}
