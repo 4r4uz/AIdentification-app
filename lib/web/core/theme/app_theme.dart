@@ -58,38 +58,38 @@ class AppTheme {
   static ThemeData get darkTheme => ThemeData(
     useMaterial3: true,
     brightness: Brightness.dark,
-    scaffoldBackgroundColor: const Color(0xFF101713),
+    scaffoldBackgroundColor: const Color(0xFF121212),
     colorScheme: ColorScheme.fromSeed(
       seedColor: AppColors.primary,
       brightness: Brightness.dark,
-      surface: const Color(0xFF19211D),
+      surface: const Color(0xFF1E1E1E),
       error: AppColors.error,
     ),
-    cardColor: const Color(0xFF19211D),
-    canvasColor: const Color(0xFF101713),
-    dividerColor: const Color(0xFF303A35),
+    cardColor: const Color(0xFF1E1E1E),
+    canvasColor: const Color(0xFF121212),
+    dividerColor: const Color(0xFF333333),
     appBarTheme: const AppBarTheme(
-      backgroundColor: Color(0xFF101713),
-      foregroundColor: Color(0xFFEAF0EC),
+      backgroundColor: Color(0xFF121212),
+      foregroundColor: Color(0xFFF5F5F5),
       surfaceTintColor: Colors.transparent,
       elevation: 0,
     ),
     inputDecorationTheme: const InputDecorationTheme(
       filled: true,
-      fillColor: Color(0xFF19211D),
+      fillColor: Color(0xFF242424),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.all(Radius.circular(buttonRadius)),
-        borderSide: BorderSide(color: Color(0xFF303A35)),
+        borderSide: BorderSide(color: Color(0xFF333333)),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.all(Radius.circular(buttonRadius)),
-        borderSide: BorderSide(color: Color(0xFF69A88A), width: 1.5),
+        borderSide: BorderSide(color: Color(0xFF60A5FA), width: 1.5),
       ),
     ),
     elevatedButtonTheme: ElevatedButtonThemeData(
       style: ElevatedButton.styleFrom(
-        backgroundColor: const Color(0xFF69A88A),
-        foregroundColor: const Color(0xFF102019),
+        backgroundColor: const Color(0xFF60A5FA),
+        foregroundColor: const Color(0xFF171717),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(buttonRadius),
         ),
@@ -102,7 +102,7 @@ class AppTheme {
     borderRadius: BorderRadius.circular(cardRadius),
     border: Border.all(color: AppColors.divider.withValues(alpha: 0.8)),
     boxShadow: const [
-      BoxShadow(color: Color(0x080F2D1D), blurRadius: 18, offset: Offset(0, 5)),
+      BoxShadow(color: Color(0x08000000), blurRadius: 18, offset: Offset(0, 5)),
     ],
   );
 

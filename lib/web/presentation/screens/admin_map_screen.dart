@@ -74,21 +74,41 @@ class _AdminMapScreenState extends State<AdminMapScreen> {
                         initialZoom: markers.isEmpty ? 2 : 5,
                       ),
                       children: [
-                        TileLayer(
-                          urlTemplate:
-                              'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                          userAgentPackageName:
-                              'com.example.aidentification_app',
+                        ColorFiltered(
+                          colorFilter: const ColorFilter.matrix(<double>[
+                            0.2126,
+                            0.7152,
+                            0.0722,
+                            0,
+                            0,
+                            0.2126,
+                            0.7152,
+                            0.0722,
+                            0,
+                            0,
+                            0.2126,
+                            0.7152,
+                            0.0722,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            1,
+                            0,
+                          ]),
+                          child: TileLayer(
+                            urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                            userAgentPackageName:
+                                'com.example.aidentification_app',
+                          ),
                         ),
                         if (markers.isNotEmpty) MarkerLayer(markers: markers),
                         SimpleAttributionLayer.singleLink(
                           text: '© OpenStreetMap contributors',
                           onTap: () async {
                             await launchUrl(
-                              Uri.https(
-                                'www.openstreetmap.org',
-                                '/copyright',
-                              ),
+                              Uri.https('www.openstreetmap.org', '/copyright'),
                               mode: LaunchMode.externalApplication,
                             );
                           },
@@ -167,11 +187,11 @@ class _AdminMapScreenState extends State<AdminMapScreen> {
 
   LatLng _centerFor(List<Marker> markers) {
     if (markers.isEmpty) return const LatLng(0, 0);
-    final latitude = markers
-            .map((marker) => marker.point.latitude)
-            .reduce((a, b) => a + b) /
+    final latitude =
+        markers.map((marker) => marker.point.latitude).reduce((a, b) => a + b) /
         markers.length;
-    final longitude = markers
+    final longitude =
+        markers
             .map((marker) => marker.point.longitude)
             .reduce((a, b) => a + b) /
         markers.length;

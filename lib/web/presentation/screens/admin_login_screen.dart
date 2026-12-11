@@ -170,44 +170,14 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
-      body: LayoutBuilder(
-        builder: (context, constraints) {
-          final isWide = constraints.maxWidth >= 900;
-          return Center(
-            child: SingleChildScrollView(
-              padding: EdgeInsets.all(isWide ? 36 : 20),
-              child: ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: isWide ? 1120 : 460),
-                child: isWide
-                    ? Container(
-                        clipBehavior: Clip.antiAlias,
-                        decoration: BoxDecoration(
-                          color: AppColors.surface,
-                          borderRadius: BorderRadius.circular(26),
-                          border: Border.all(color: AppColors.divider),
-                          boxShadow: const [
-                            BoxShadow(
-                              color: Color(0x121F3929),
-                              blurRadius: 40,
-                              offset: Offset(0, 18),
-                            ),
-                          ],
-                        ),
-                        child: Row(
-                          children: [
-                            const Expanded(
-                              flex: 5,
-                              child: _LoginWelcomePanel(),
-                            ),
-                            Expanded(flex: 4, child: _buildLoginCard()),
-                          ],
-                        ),
-                      )
-                    : _buildLoginCard(),
-              ),
-            ),
-          );
-        },
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 460),
+            child: _buildLoginCard(),
+          ),
+        ),
       ),
     );
   }
@@ -368,51 +338,6 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(11),
         borderSide: BorderSide(color: AppColors.primary, width: 1.5),
-      ),
-    );
-  }
-}
-
-class _LoginWelcomePanel extends StatelessWidget {
-  const _LoginWelcomePanel();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      constraints: const BoxConstraints(minHeight: 620),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [AppColors.navBackground, AppColors.primaryDark],
-        ),
-      ),
-      child: const Stack(
-        fit: StackFit.expand,
-        children: [
-          Positioned(top: -110, right: -100, child: _GlowCircle(size: 360)),
-          Positioned(bottom: -180, left: -150, child: _GlowCircle(size: 390)),
-        ],
-      ),
-    );
-  }
-}
-
-class _GlowCircle extends StatelessWidget {
-  final double size;
-
-  const _GlowCircle({required this.size});
-
-  @override
-  Widget build(BuildContext context) {
-    return IgnorePointer(
-      child: Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: Colors.white.withValues(alpha: 0.035),
-        ),
       ),
     );
   }

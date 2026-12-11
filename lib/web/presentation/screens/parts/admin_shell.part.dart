@@ -124,7 +124,7 @@ class _SidebarNavItem extends StatelessWidget {
                 Icon(
                   icon,
                   size: 19,
-                  color: isSelected ? const Color(0xFFA8D9B3) : Colors.white60,
+                  color: isSelected ? AppColors.primaryLight : Colors.white60,
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -173,7 +173,7 @@ class _DesktopNavigation extends StatelessWidget {
     return Container(
       height: 58,
       padding: const EdgeInsets.symmetric(horizontal: 30),
-      decoration:  BoxDecoration(
+      decoration: BoxDecoration(
         color: AppColors.background,
         border: Border(bottom: BorderSide(color: AppColors.divider)),
       ),
@@ -267,7 +267,7 @@ class _TopBar extends StatelessWidget {
     return Container(
       height: 72,
       padding: const EdgeInsets.symmetric(horizontal: 28),
-      decoration:  BoxDecoration(
+      decoration: BoxDecoration(
         color: AppColors.background,
         border: Border(bottom: BorderSide(color: AppColors.divider)),
       ),
@@ -284,7 +284,7 @@ class _TopBar extends StatelessWidget {
             const SizedBox(width: 8),
           ],
           if (!showMenu) ...[
-             Text(
+            Text(
               'AnimalPedia',
               style: TextStyle(
                 color: AppColors.textPrimary,
@@ -297,7 +297,7 @@ class _TopBar extends StatelessWidget {
           Expanded(
             child: Text(
               title,
-              style:  TextStyle(
+              style: TextStyle(
                 color: AppColors.textPrimary,
                 fontSize: 18,
                 fontWeight: FontWeight.w700,
@@ -387,7 +387,7 @@ class _TopBar extends StatelessWidget {
             color: AppColors.surface,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(14),
-              side:  BorderSide(color: AppColors.divider),
+              side: BorderSide(color: AppColors.divider),
             ),
             onSelected: (action) {
               switch (action) {
@@ -410,7 +410,7 @@ class _TopBar extends StatelessWidget {
                       accountName ?? 'Administrador',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style:  TextStyle(
+                      style: TextStyle(
                         color: AppColors.textPrimary,
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
@@ -422,7 +422,7 @@ class _TopBar extends StatelessWidget {
                         accountEmail!,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style:  TextStyle(
+                        style: TextStyle(
                           color: AppColors.textSecondary,
                           fontSize: 11,
                         ),
@@ -443,7 +443,7 @@ class _TopBar extends StatelessWidget {
                   ],
                 ),
               ),
-               PopupMenuItem(
+              PopupMenuItem(
                 value: _AccountMenuAction.logout,
                 height: 42,
                 child: Row(
@@ -485,14 +485,14 @@ class _TopBar extends StatelessWidget {
                       accountName ?? 'Administrador',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style:  TextStyle(
+                      style: TextStyle(
                         color: AppColors.textPrimary,
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
                     const SizedBox(width: 8),
-                     Icon(
+                    Icon(
                       Icons.keyboard_arrow_down_rounded,
                       color: AppColors.textSecondary,
                       size: 18,
@@ -541,7 +541,7 @@ class _AccountPanel extends StatelessWidget {
                 children: [
                   Text(
                     'Mi cuenta',
-                    style:  TextStyle(
+                    style: TextStyle(
                       color: AppColors.textPrimary,
                       fontSize: 16,
                       fontWeight: FontWeight.w700,
@@ -551,7 +551,7 @@ class _AccountPanel extends StatelessWidget {
                   IconButton(
                     tooltip: 'Cerrar',
                     onPressed: onClose,
-                    icon:  Icon(
+                    icon: Icon(
                       Icons.close_rounded,
                       color: AppColors.textSecondary,
                     ),
@@ -559,7 +559,7 @@ class _AccountPanel extends StatelessWidget {
                 ],
               ),
             ),
-             Divider(color: AppColors.divider, height: 1),
+            Divider(color: AppColors.divider, height: 1),
             Expanded(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.all(18),
@@ -578,7 +578,7 @@ class _AccountPanel extends StatelessWidget {
                       child: Text(
                         name ?? 'Administrador',
                         textAlign: TextAlign.center,
-                        style:  TextStyle(
+                        style: TextStyle(
                           color: AppColors.textPrimary,
                           fontSize: 18,
                           fontWeight: FontWeight.w700,
@@ -590,7 +590,7 @@ class _AccountPanel extends StatelessWidget {
                       Center(
                         child: Text(
                           email!,
-                          style:  TextStyle(
+                          style: TextStyle(
                             color: AppColors.textSecondary,
                             fontSize: 12,
                           ),
@@ -630,15 +630,12 @@ class _AccountDetail extends StatelessWidget {
         children: [
           Text(
             label,
-            style:  TextStyle(
-              color: AppColors.textSecondary,
-              fontSize: 12,
-            ),
+            style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
           ),
           const Spacer(),
           Text(
             value,
-            style:  TextStyle(
+            style: TextStyle(
               color: AppColors.textPrimary,
               fontSize: 12,
               fontWeight: FontWeight.w600,
