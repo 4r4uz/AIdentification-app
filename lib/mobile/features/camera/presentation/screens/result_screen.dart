@@ -1,16 +1,21 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:gal/gal.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:image/image.dart' as img;
 
+import '/mobile/core/preferences/app_preferences.dart';
 import '/mobile/features/camera/domain/entities/species_prediction.dart';
 import '/mobile/features/gallery/data/models/species_fact_model.dart';
 import '/mobile/features/gallery/data/models/species_model.dart';
 import '/mobile/core/service_locator.dart';
 import '/mobile/core/theme/colors.dart';
 import '/mobile/core/theme/app_theme.dart';
+import '/mobile/features/auth/presentation/screens/login_screen.dart';
+import '/mobile/features/auth/presentation/screens/register_screen.dart';
 
 class ResultScreen extends StatefulWidget {
   final Map<String, dynamic> result;
@@ -27,8 +32,10 @@ class ResultScreen extends StatefulWidget {
 }
 
 class _ResultScreenState extends State<ResultScreen> {
+  final _authService = ServiceLocator.auth;
   final _speciesService = ServiceLocator.species;
   late final Future<Size> _imageSize;
+  late final bool _wasAuthenticated;
   Future<({SpeciesModel? species, List<SpeciesFactModel> facts})>?
   _speciesContentCache;
 
@@ -37,6 +44,9 @@ class _ResultScreenState extends State<ResultScreen> {
 
   bool get _hasDetection =>
       widget.result['status'] == 'ok' && widget.result['label'] != null;
+
+  bool _isSavingImage = false;
+  bool _imageSaved = false;
 
   SpeciesPrediction get _prediction =>
       SpeciesPrediction.parse(widget.result['prediction']?.toString() ?? '');
@@ -85,7 +95,90 @@ class _ResultScreenState extends State<ResultScreen> {
   @override
   void initState() {
     super.initState();
+    _wasAuthenticated = _authService.isAuthenticated;
     _imageSize = _loadImageSize();
+    unawaited(_autoSavePhotoIfEnabled());
+  }
+
+  Future<void> _autoSavePhotoIfEnabled() async {
+    try {
+      if (await AppPreferences.shouldAutoSaveIdentificationPhotos() &&
+          mounted) {
+        await _saveImageToGallery(showSuccess: false);
+      }
+    } catch (error, stackTrace) {
+      debugPrint('[ResultScreen] Error leyendo preferencia de fotos: $error');
+      debugPrintStack(stackTrace: stackTrace);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('No se pudo leer la preferencia de fotos: $error'),
+            backgroundColor: context.palette.error,
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _saveImageToGallery({bool showSuccess = true}) async {
+    if (_isSavingImage || _imageSaved) return;
+    setState(() => _isSavingImage = true);
+    try {
+      await Gal.putImage(widget.imagePath);
+      if (!mounted) return;
+      setState(() => _imageSaved = true);
+      if (showSuccess) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Foto guardada en la galería.')),
+        );
+      }
+    } on GalException catch (error) {
+      debugPrint('[ResultScreen] Error guardando foto: $error');
+      if (!mounted) return;
+      final message = switch (error.type) {
+        GalExceptionType.permissionDenied =>
+          'Permite el acceso a Fotos para guardar la imagen.',
+        GalExceptionType.notEnoughSpace =>
+          'No hay espacio suficiente para guardar la imagen.',
+        GalExceptionType.notSupportedFormat =>
+          'El formato de esta imagen no es compatible.',
+        GalExceptionType.unexpected =>
+          'No se pudo guardar la imagen. Inténtalo de nuevo.',
+      };
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(message),
+          backgroundColor: context.palette.error,
+        ),
+      );
+    } catch (error, stackTrace) {
+      debugPrint('[ResultScreen] Error guardando foto: $error');
+      debugPrintStack(stackTrace: stackTrace);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('No se pudo guardar la imagen: $error'),
+            backgroundColor: context.palette.error,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSavingImage = false);
+    }
+  }
+
+  Future<void> _openLogin() async {
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(builder: (_) => const LoginScreen()),
+    );
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _openRegister() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(builder: (_) => const RegisterScreen()),
+    );
+    if (mounted) setState(() {});
   }
 
   Future<({SpeciesModel? species, List<SpeciesFactModel> facts})>
@@ -193,6 +286,10 @@ class _ResultScreenState extends State<ResultScreen> {
                       _buildClassificationCard(context),
                       const SizedBox(height: 16),
                     ],
+                    if (!_wasAuthenticated && widget.result['status'] == 'ok') ...[
+                      _buildGuestSaveNotice(context),
+                      const SizedBox(height: 16),
+                    ],
                     _buildKeyDataCard(context),
                     const SizedBox(height: 16),
                     _buildResponsibleObservationCard(context),
@@ -206,9 +303,47 @@ class _ResultScreenState extends State<ResultScreen> {
     );
   }
 
+  Widget _buildGuestSaveNotice(BuildContext context) {
+    return _sectionCard(
+      context,
+      title: 'Guardar hallazgos',
+      icon: Icons.bookmark_border_rounded,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            _authService.isAuthenticated
+                ? 'Este hallazgo no se guardó porque no había una sesión iniciada.'
+                : 'Inicia sesión para guardar hallazgos en tu colección.',
+            style: AppTheme.bodyStyle(context),
+          ),
+          if (!_authService.isAuthenticated) ...[
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: _openLogin,
+                icon: const Icon(Icons.login_rounded),
+                label: const Text('Iniciar sesión'),
+              ),
+            ),
+            Align(
+              alignment: Alignment.center,
+              child: TextButton.icon(
+                onPressed: _openRegister,
+                icon: const Icon(Icons.person_add_alt_1_rounded),
+                label: const Text('Crear cuenta'),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   Widget _buildHero(BuildContext context) {
     final screenHeight = MediaQuery.sizeOf(context).height;
-    final heroHeight = (screenHeight * 0.59).clamp(400.0, 590.0);
+    final heroHeight = (screenHeight * 0.52).clamp(340.0, 520.0);
 
     return SizedBox(
       height: heroHeight,
@@ -285,11 +420,29 @@ class _ResultScreenState extends State<ResultScreen> {
                     letterSpacing: 2,
                   ),
                 ),
-                _heroButton(
-                  context,
-                  icon: Icons.fullscreen_rounded,
-                  onPressed: () => _showFullImage(context),
-                  tooltip: 'Ver imagen completa',
+                Row(
+                  children: [
+                    _heroButton(
+                      context,
+                      icon: _imageSaved
+                          ? Icons.check_rounded
+                          : Icons.save_alt_rounded,
+                      onPressed: _isSavingImage || _imageSaved
+                          ? null
+                          : () => _saveImageToGallery(),
+                      tooltip: _imageSaved
+                          ? 'Foto guardada'
+                          : 'Guardar foto en la galería',
+                      isLoading: _isSavingImage,
+                    ),
+                    const SizedBox(width: 8),
+                    _heroButton(
+                      context,
+                      icon: Icons.fullscreen_rounded,
+                      onPressed: () => _showFullImage(context),
+                      tooltip: 'Ver imagen completa',
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -338,8 +491,9 @@ class _ResultScreenState extends State<ResultScreen> {
   Widget _heroButton(
     BuildContext context, {
     required IconData icon,
-    required VoidCallback onPressed,
+    required VoidCallback? onPressed,
     required String tooltip,
+    bool isLoading = false,
   }) {
     return Material(
       color: Colors.black.withValues(alpha: 0.35),
@@ -347,7 +501,16 @@ class _ResultScreenState extends State<ResultScreen> {
       child: IconButton(
         onPressed: onPressed,
         tooltip: tooltip,
-        icon: Icon(icon, color: Colors.white),
+        icon: isLoading
+            ? const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: Colors.white,
+                ),
+              )
+            : Icon(icon, color: Colors.white),
       ),
     );
   }
@@ -385,15 +548,29 @@ class _ResultScreenState extends State<ResultScreen> {
               );
             }
             final description = snapshot.data?.species?.description?.trim();
-            return Text(
-              description == null || description.isEmpty
-                  ? 'Sin información disponible'
-                  : description,
-              style: TextStyle(
-                color: context.palette.textPrimary,
-                fontSize: 15,
-                height: 1.45,
-              ),
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Descripción',
+                  style: TextStyle(
+                    color: context.palette.textSecondary,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  description == null || description.isEmpty
+                      ? 'Sin información disponible'
+                      : description,
+                  style: TextStyle(
+                    color: context.palette.textPrimary,
+                    fontSize: 15,
+                    height: 1.45,
+                  ),
+                ),
+              ],
             );
           },
         ),
@@ -468,8 +645,8 @@ class _ResultScreenState extends State<ResultScreen> {
     required String value,
   }) {
     return Container(
-      height: 126,
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+      height: 92,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
       decoration: BoxDecoration(
         color: context.palette.surfaceMuted,
         borderRadius: BorderRadius.circular(16),
@@ -477,25 +654,25 @@ class _ResultScreenState extends State<ResultScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, color: context.palette.primary, size: 19),
-          const SizedBox(height: 9),
+          Icon(icon, color: context.palette.primary, size: 17),
+          const SizedBox(height: 5),
           Text(
             label,
-            maxLines: 2,
+            maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               color: context.palette.textSecondary,
-              fontSize: 12,
+              fontSize: 11,
             ),
           ),
           const Spacer(),
           Text(
             value,
-            maxLines: 2,
+            maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               color: context.palette.textPrimary,
-              fontSize: 13,
+              fontSize: 12,
               fontWeight: FontWeight.w800,
             ),
           ),
@@ -518,96 +695,105 @@ class _ResultScreenState extends State<ResultScreen> {
     ].where((entry) => entry.$2.trim().isNotEmpty).toList();
     final alternatives = _alternativePredictions;
 
-    return _sectionCard(
-      context,
-      title: 'Clasificación taxonómica',
-      icon: Icons.account_tree_rounded,
-      child: Column(
+    return Container(
+      decoration: AppTheme.cardDecoration(context),
+      child: ExpansionTile(
+        leading: Icon(
+          Icons.account_tree_rounded,
+          color: context.palette.primary,
+        ),
+        title: const Text('Clasificación'),
+        subtitle: const Text('Ver taxonomía y alternativas'),
+        tilePadding: const EdgeInsets.symmetric(horizontal: 18),
+        childrenPadding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
         children: [
-          for (var index = 0; index < lineage.length; index++) ...[
-            if (index > 0) Divider(height: 18, color: context.palette.border),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Text(
-                    lineage[index].$1,
-                    style: AppTheme.bodyStyle(context),
-                  ),
-                ),
-                const SizedBox(width: 16),
-                Flexible(
-                  child: Text(
-                    lineage[index].$2,
-                    textAlign: TextAlign.end,
-                    style: TextStyle(
-                      color: context.palette.textPrimary,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
-          if (alternatives.isNotEmpty) ...[
-            Divider(height: 24, color: context.palette.border),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                'Otras posibles especies',
-                style: TextStyle(
-                  color: context.palette.textSecondary,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
-            for (final alternative in alternatives)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Row(
+          Column(
+            children: [
+              for (var index = 0; index < lineage.length; index++) ...[
+                if (index > 0) Divider(height: 18, color: context.palette.border),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            alternative.name,
-                            style: TextStyle(
-                              color: context.palette.textSecondary,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                          if (alternative.scientificName.isNotEmpty)
-                            Text(
-                              alternative.scientificName,
-                              style: TextStyle(
-                                color: context.palette.textSecondary.withValues(
-                                  alpha: 0.75,
-                                ),
-                                fontSize: 11,
-                                fontStyle: FontStyle.italic,
-                              ),
-                            ),
-                        ],
+                      child: Text(
+                        lineage[index].$1,
+                        style: AppTheme.bodyStyle(context),
                       ),
                     ),
-                    const SizedBox(width: 12),
-                    Text(
-                      '${(alternative.score * 100).round()}%',
-                      style: TextStyle(
-                        color: context.palette.textSecondary,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
+                    const SizedBox(width: 16),
+                    Flexible(
+                      child: Text(
+                        lineage[index].$2,
+                        textAlign: TextAlign.end,
+                        style: TextStyle(
+                          color: context.palette.textPrimary,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
                   ],
                 ),
-              ),
-          ],
+              ],
+              if (alternatives.isNotEmpty) ...[
+                Divider(height: 24, color: context.palette.border),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Otras posibles especies',
+                    style: TextStyle(
+                      color: context.palette.textSecondary,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                for (final alternative in alternatives)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                alternative.name,
+                                style: TextStyle(
+                                  color: context.palette.textSecondary,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                              if (alternative.scientificName.isNotEmpty)
+                                Text(
+                                  alternative.scientificName,
+                                  style: TextStyle(
+                                    color: context.palette.textSecondary
+                                        .withValues(alpha: 0.75),
+                                    fontSize: 11,
+                                    fontStyle: FontStyle.italic,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Text(
+                          '${(alternative.score * 100).round()}%',
+                          style: TextStyle(
+                            color: context.palette.textSecondary,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ],
+          ),
         ],
       ),
     );

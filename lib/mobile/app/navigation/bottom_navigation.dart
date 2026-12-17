@@ -5,10 +5,14 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '/mobile/core/service_locator.dart';
 import '/mobile/features/auth/data/services/auth_service.dart';
+import '/mobile/features/auth/presentation/screens/login_screen.dart';
+import '/mobile/features/auth/presentation/screens/register_screen.dart';
 import '/mobile/features/home/presentation/screens/home_screen.dart';
 import '/mobile/features/camera/presentation/screens/camera_screen.dart';
+import '/mobile/features/map/presentation/screens/sightings_map_screen.dart';
 import '/mobile/features/gallery/presentation/screens/gallery_screen.dart';
 import '/mobile/features/profile/presentation/screens/profile_screen.dart';
+import '/mobile/features/subscription/presentation/screens/subscription_screen.dart';
 import '/mobile/core/theme/colors.dart';
 
 /// Modelo de datos para items de navegación
@@ -35,8 +39,10 @@ class _BottomNavigationState extends State<BottomNavigation> {
 
   static const List<_NavItemData> _navItems = [
     _NavItemData(icon: Icons.home, label: 'Inicio'),
-    _NavItemData(icon: Icons.camera_alt, label: 'Cámara'),
+    _NavItemData(icon: Icons.camera_alt, label: 'Identificar'),
+    _NavItemData(icon: Icons.map_outlined, label: 'Mapa'),
     _NavItemData(icon: Icons.collections, label: 'Colección'),
+    _NavItemData(icon: Icons.workspace_premium_outlined, label: 'Suscripción'),
   ];
 
   @override
@@ -61,11 +67,38 @@ class _BottomNavigationState extends State<BottomNavigation> {
     _hasVisitedCamera
         ? CameraScreen(isActive: _currentIndex == 1)
         : const SizedBox.shrink(),
-    GalleryScreen(
-      isActive: _currentIndex == 2 && _isAuthenticated,
+    SightingsMapScreen(
+      isActive: _currentIndex == 2,
       isAuthenticated: _isAuthenticated,
+      onLoginRequired: _openLogin,
+      onRegisterRequired: _openRegister,
     ),
+    GalleryScreen(
+      isActive: _currentIndex == 3 && _isAuthenticated,
+      isAuthenticated: _isAuthenticated,
+      onLoginRequired: _openLogin,
+      onRegisterRequired: _openRegister,
+    ),
+    const SubscriptionScreen(),
   ];
+
+  Future<void> _openLogin() async {
+    final result = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(builder: (_) => const LoginScreen()),
+    );
+    if (result == true && mounted) {
+      setState(() => _isAuthenticated = _authService.isAuthenticated);
+    }
+  }
+
+  Future<void> _openRegister() async {
+    await Navigator.of(
+      context,
+    ).push<void>(MaterialPageRoute<void>(builder: (_) => const RegisterScreen()));
+    if (mounted) {
+      setState(() => _isAuthenticated = _authService.isAuthenticated);
+    }
+  }
 
   Future<void> _openProfile() async {
     final result = await Navigator.of(context).push<bool>(

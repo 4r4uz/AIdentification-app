@@ -5,9 +5,9 @@ import 'package:material_ui/material_ui.dart';
 import '/mobile/core/service_locator.dart';
 import '/mobile/core/theme/app_theme.dart';
 import '/mobile/core/theme/colors.dart';
-import '/mobile/features/gamification/data/models/game_progress_model.dart';
+import '/mobile/features/auth/presentation/screens/login_screen.dart';
+import '/mobile/features/trivia/data/models/daily_trivia_challenge.dart';
 import '/mobile/features/trivia/data/models/trivia_model.dart';
-import '/mobile/features/trivia/data/models/trivia_review_question.dart';
 import '/mobile/widgets/common_widgets.dart';
 
 class TriviaScreen extends StatefulWidget {
@@ -21,23 +21,12 @@ class _TriviaScreenState extends State<TriviaScreen> {
   final _triviaService = ServiceLocator.trivia;
   final _authService = ServiceLocator.auth;
 
-  static const _questionCountPresets = [10, 20, 30, 40];
-  static const _timeLimits = <int?>[null, 60, 300, 600];
-  static const _difficultyOptions = ['all', 'facil', 'medio', 'dificil'];
-
   List<TriviaModel> _allTrivias = [];
   List<TriviaModel> _trivias = [];
-  List<TriviaReviewQuestion> _reviewQueue = [];
-  GameProgressModel? _progressSummary;
+  DailyTriviaChallengeStatus? _dailyChallengeStatus;
   List<int?> _correctAnswerIndexes = [];
   List<int> _pointsAwardedByQuestion = [];
   List<DateTime?> _nextReviewAtByQuestion = [];
-  int _selectedQuestionCount = 10;
-  String _selectedDifficulty = 'all';
-  String _selectedCategory = 'all';
-  int? _selectedTimeLimit;
-  bool _showMoreOptions = false;
-  int _remainingSeconds = 0;
   int _elapsedSeconds = 0;
   int _currentIndex = 0;
   int _score = 0;
@@ -48,26 +37,21 @@ class _TriviaScreenState extends State<TriviaScreen> {
   bool _isInGame = false;
   bool _isShowingResults = false;
   bool _isReviewingResults = false;
+  bool _isDailyChallenge = false;
+  bool _isStartingDailyChallenge = false;
+  int? _dailyAttemptId;
   bool _isAnswered = false;
   bool _isSubmittingAnswer = false;
   bool? _isCorrect;
   bool _gameFinished = false;
-  bool _finishedByTime = false;
   bool _isConfirmingGameExit = false;
   String? _loadError;
-  Timer? _timer;
   final Stopwatch _gameStopwatch = Stopwatch();
 
   @override
   void initState() {
     super.initState();
     _loadTrivias();
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
   }
 
   Future<void> _loadTrivias() async {
@@ -77,15 +61,14 @@ class _TriviaScreenState extends State<TriviaScreen> {
     });
     try {
       final trivias = await _triviaService.getAllTrivias();
-      final progressSummary = await ServiceLocator.gameProgress.getMyProgress();
-      final reviewQueue = await _triviaService.getMyReviewQueue();
+      final dailyChallengeStatus = _authService.currentUser == null
+          ? null
+          : await _triviaService.getDailyChallengeStatus();
       if (!mounted) return;
       setState(() {
         _allTrivias = trivias;
-        _progressSummary = progressSummary;
-        _reviewQueue = reviewQueue;
+        _dailyChallengeStatus = dailyChallengeStatus;
         _isLoading = false;
-        _syncQuestionCount();
       });
     } catch (error) {
       debugPrint('Error loading trivias: $error');
@@ -98,132 +81,19 @@ class _TriviaScreenState extends State<TriviaScreen> {
     }
   }
 
-  List<TriviaModel> get _availableTrivias {
-    return _allTrivias.where((trivia) {
-      final matchesDifficulty =
-          _selectedDifficulty == 'all' ||
-          _normalizeDifficulty(trivia.difficulty) == _selectedDifficulty;
-      final matchesCategory =
-          _selectedCategory == 'all' ||
-          _canonicalCategory(trivia.category) == _selectedCategory;
-      return matchesDifficulty && matchesCategory;
-    }).toList();
-  }
-
-  List<int> get _availableQuestionCounts {
-    final availableCount = _availableTrivias.length;
-    return _questionCountPresets
-        .where((count) => count <= availableCount)
-        .toList(growable: false);
-  }
-
-  List<String> get _availableCategories {
-    final categories = _allTrivias
-        .map((trivia) => _canonicalCategory(trivia.category))
-        .where((category) => category.isNotEmpty)
-        .toSet()
-        .toList();
-    const categoryOrder = [
-      'mammals',
-      'birds',
-      'reptiles',
-      'amphibians',
-      'fish',
-      'insects',
-      'arachnids',
-      'crustaceans',
-    ];
-    categories.sort((first, second) {
-      final firstIndex = categoryOrder.indexOf(first);
-      final secondIndex = categoryOrder.indexOf(second);
-      if (firstIndex == -1 && secondIndex == -1) {
-        return _categoryLabel(first).compareTo(_categoryLabel(second));
-      }
-      if (firstIndex == -1) return 1;
-      if (secondIndex == -1) return -1;
-      return firstIndex.compareTo(secondIndex);
-    });
-    return ['all', ...categories];
-  }
-
-  void _syncQuestionCount() {
-    final options = _availableQuestionCounts;
-    if (options.isEmpty) return;
-    if (!options.contains(_selectedQuestionCount)) {
-      final validOptions = options
-          .where((count) => count <= _selectedQuestionCount)
-          .toList();
-      _selectedQuestionCount = validOptions.isEmpty
-          ? options.first
-          : validOptions.last;
-    }
+  Future<void> _openLogin() async {
+    await Navigator.of(
+      context,
+    ).push<bool>(MaterialPageRoute<bool>(builder: (_) => const LoginScreen()));
+    if (mounted) await _loadTrivias();
   }
 
   String _normalizeDifficulty(String value) {
     return value.trim().toLowerCase();
   }
 
-  String _canonicalCategory(String value) {
-    final normalized = value
-        .trim()
-        .toLowerCase()
-        .replaceAll('á', 'a')
-        .replaceAll('é', 'e')
-        .replaceAll('í', 'i')
-        .replaceAll('ó', 'o')
-        .replaceAll('ú', 'u');
-    return switch (normalized) {
-      'mamifero' ||
-      'mamiferos' ||
-      'mammal' ||
-      'mammals' ||
-      'mammalia' => 'mammals',
-      'ave' || 'aves' || 'bird' || 'birds' => 'birds',
-      'reptil' || 'reptiles' || 'reptile' || 'reptilia' => 'reptiles',
-      'anfibio' ||
-      'anfibios' ||
-      'amphibian' ||
-      'amphibians' ||
-      'amphibia' => 'amphibians',
-      'pez' || 'peces' || 'fish' || 'actinopterygii' => 'fish',
-      'insecto' ||
-      'insectos' ||
-      'insect' ||
-      'insects' ||
-      'insecta' => 'insects',
-      'aracnido' ||
-      'aracnidos' ||
-      'arachnid' ||
-      'arachnids' ||
-      'arachnida' => 'arachnids',
-      'crustaceo' ||
-      'crustaceos' ||
-      'crustacean' ||
-      'crustaceans' ||
-      'malacostraca' => 'crustaceans',
-      _ => normalized,
-    };
-  }
-
-  String _categoryLabel(String category) {
-    return switch (category) {
-      'all' => 'Todos',
-      'mammals' => 'Mamíferos',
-      'birds' => 'Aves',
-      'reptiles' => 'Reptiles',
-      'amphibians' => 'Anfibios',
-      'fish' => 'Peces',
-      'insects' => 'Insectos',
-      'arachnids' => 'Arácnidos',
-      'crustaceans' => 'Crustáceos',
-      _ when category.isEmpty => 'Sin categoría',
-      _ => '${category[0].toUpperCase()}${category.substring(1)}',
-    };
-  }
-
   String _difficultyLabel(String difficulty) {
     return switch (difficulty) {
-      'all' => 'Todas',
       'facil' => 'Fácil',
       'medio' => 'Media',
       'dificil' => 'Difícil',
@@ -231,56 +101,136 @@ class _TriviaScreenState extends State<TriviaScreen> {
     };
   }
 
-  IconData _categoryIcon(String category) {
-    return switch (category) {
-      'all' => Icons.public_rounded,
-      'mammals' => Icons.pets_rounded,
-      'birds' => Icons.flutter_dash_rounded,
-      'reptiles' => Icons.pest_control_rounded,
-      'amphibians' => Icons.water_drop_rounded,
-      'fish' => Icons.set_meal_rounded,
-      'insects' => Icons.bug_report_rounded,
-      'arachnids' => Icons.hexagon_rounded,
-      'crustaceans' => Icons.waves_rounded,
-      _ => Icons.category_rounded,
-    };
+  void _startPractice() {
+    final questions = List<TriviaModel>.from(_allTrivias)..shuffle();
+    final selectedQuestions = questions.take(10).toList(growable: false);
+    if (selectedQuestions.isEmpty) return;
+    _beginGame(selectedQuestions);
   }
 
-  void _setDifficulty(String difficulty) {
-    setState(() {
-      _selectedDifficulty = difficulty;
-      _syncQuestionCount();
-    });
+  Future<void> _startDailyChallenge() async {
+    if (_isStartingDailyChallenge || _authService.currentUser == null) return;
+    setState(() => _isStartingDailyChallenge = true);
+
+    try {
+      final attempt = await _triviaService.startDailyChallenge();
+      if (!mounted) return;
+      if (attempt.isCompleted) {
+        setState(() {
+          _dailyChallengeStatus = _statusForAttempt(attempt);
+          _isStartingDailyChallenge = false;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Ya completaste el desafío diario de hoy.'),
+          ),
+        );
+        return;
+      }
+
+      final dailyQuestions = await _triviaService.getDailyChallengeQuestions(
+        attempt.attemptId,
+      );
+      if (!mounted) return;
+      if (dailyQuestions.length != attempt.questionIds.length ||
+          dailyQuestions.length != 10) {
+        throw const FormatException(
+          'El desafío diario no tiene sus 10 preguntas disponibles.',
+        );
+      }
+      final questionsById = {
+        for (final question in dailyQuestions)
+          question.trivia.id: question.trivia,
+      };
+      final selectedQuestions = attempt.questionIds
+          .map((id) {
+            final question = questionsById[id];
+            if (question == null) {
+              throw const FormatException(
+                'No se pudo cargar una pregunta del desafío diario.',
+              );
+            }
+            return question;
+          })
+          .toList(growable: false);
+
+      setState(() {
+        _dailyChallengeStatus = _statusForAttempt(attempt);
+        _isStartingDailyChallenge = false;
+      });
+      _beginGame(
+        selectedQuestions,
+        isDailyChallenge: true,
+        dailyAttemptId: attempt.attemptId,
+        savedAnswers: attempt.answers,
+        previousCorrectAnswers: attempt.correctAnswers,
+      );
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _isStartingDailyChallenge = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('No se pudo iniciar el desafío diario: $error'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
   }
 
-  void _setCategory(String category) {
-    setState(() {
-      _selectedCategory = category;
-      _syncQuestionCount();
-    });
+  DailyTriviaChallengeStatus _statusForAttempt(DailyTriviaAttempt attempt) {
+    return DailyTriviaChallengeStatus(
+      challengeDate: attempt.challengeDate,
+      questionCount: attempt.questionIds.length,
+      rewardPoints: attempt.rewardPoints,
+      attemptId: attempt.attemptId,
+      answeredCount: attempt.answers.length,
+      correctAnswers: attempt.correctAnswers,
+      isCompleted: attempt.isCompleted,
+      pointsAwarded: attempt.pointsAwarded,
+    );
   }
 
-  void _startGame({bool focusReviews = false}) {
-    final available = _availableTrivias;
-    final reviewIds = _reviewQueue.map((question) => question.triviaId).toSet();
-    final dueQuestions = available
-        .where((trivia) => reviewIds.contains(trivia.id))
-        .toList();
-    final newQuestions =
-        available.where((trivia) => !reviewIds.contains(trivia.id)).toList()
-          ..shuffle();
-    final questions = [...dueQuestions, ...newQuestions];
-    if (!focusReviews) questions.shuffle();
-    if (questions.isEmpty) return;
-    final selectedQuestions = questions.take(_selectedQuestionCount).toList();
+  void _beginGame(
+    List<TriviaModel> selectedQuestions, {
+    bool isDailyChallenge = false,
+    int? dailyAttemptId,
+    List<DailyTriviaSavedAnswer> savedAnswers = const [],
+    int previousCorrectAnswers = 0,
+  }) {
+    final selectedAnswers = List<int?>.filled(selectedQuestions.length, null);
+    final correctAnswerIndexes = List<int?>.filled(
+      selectedQuestions.length,
+      null,
+    );
+    for (final answer in savedAnswers) {
+      final index = selectedQuestions.indexWhere(
+        (question) => question.id == answer.triviaId,
+      );
+      if (index < 0) {
+        throw const FormatException(
+          'Una respuesta guardada no pertenece a este desafío.',
+        );
+      }
+      selectedAnswers[index] = answer.selectedOption;
+      correctAnswerIndexes[index] = answer.correctAnswer;
+    }
+    final firstUnanswered = selectedAnswers.indexWhere(
+      (answer) => answer == null,
+    );
+    if (firstUnanswered < 0) {
+      throw const FormatException(
+        'El desafío aparece incompleto, pero no quedan preguntas por responder.',
+      );
+    }
+
     setState(() {
       _trivias = selectedQuestions;
-      _currentIndex = 0;
+      _currentIndex = firstUnanswered;
       _score = 0;
-      _correctAnswers = 0;
+      _correctAnswers = previousCorrectAnswers;
       _selectedAnswerIndex = null;
-      _selectedAnswers = List<int?>.filled(selectedQuestions.length, null);
-      _correctAnswerIndexes = List<int?>.filled(selectedQuestions.length, null);
+      _selectedAnswers = selectedAnswers;
+      _correctAnswerIndexes = correctAnswerIndexes;
       _pointsAwardedByQuestion = List<int>.filled(selectedQuestions.length, 0);
       _nextReviewAtByQuestion = List<DateTime?>.filled(
         selectedQuestions.length,
@@ -290,42 +240,16 @@ class _TriviaScreenState extends State<TriviaScreen> {
       _isSubmittingAnswer = false;
       _isCorrect = null;
       _gameFinished = false;
-      _finishedByTime = false;
       _isShowingResults = false;
       _isReviewingResults = false;
       _isInGame = true;
-      _remainingSeconds = _selectedTimeLimit ?? 0;
+      _isDailyChallenge = isDailyChallenge;
+      _dailyAttemptId = dailyAttemptId;
       _elapsedSeconds = 0;
     });
     _gameStopwatch
       ..reset()
       ..start();
-    _startTimer();
-  }
-
-  void _startTimer() {
-    _timer?.cancel();
-    if (_selectedTimeLimit == null) return;
-
-    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (!mounted || _gameFinished) {
-        timer.cancel();
-        return;
-      }
-      if (_isSubmittingAnswer) return;
-      if (_remainingSeconds <= 1) {
-        setState(() => _remainingSeconds = 0);
-        _finishGame(timeExpired: true);
-      } else {
-        setState(() => _remainingSeconds--);
-      }
-    });
-  }
-
-  String _formatTime(int seconds) {
-    final minutes = seconds ~/ 60;
-    final remainder = seconds % 60;
-    return '${minutes.toString().padLeft(2, '0')}:${remainder.toString().padLeft(2, '0')}';
   }
 
   Future<void> _handleAnswer(int selectedIndex) async {
@@ -336,14 +260,19 @@ class _TriviaScreenState extends State<TriviaScreen> {
       _selectedAnswerIndex = selectedIndex;
       _selectedAnswers[_currentIndex] = selectedIndex;
     });
-    _timer?.cancel();
 
     try {
       final currentTrivia = _trivias[_currentIndex];
-      final result = await _triviaService.submitAnswer(
-        currentTrivia.id,
-        selectedIndex,
-      );
+      final dailyAttemptId = _dailyAttemptId;
+      final result = _isDailyChallenge
+          ? await _triviaService.submitDailyAnswer(
+              attemptId:
+                  dailyAttemptId ??
+                  (throw StateError('Falta el intento del desafío diario.')),
+              triviaId: currentTrivia.id,
+              selectedOption: selectedIndex,
+            )
+          : await _triviaService.submitAnswer(currentTrivia.id, selectedIndex);
       if (!mounted) return;
       setState(() {
         _isSubmittingAnswer = false;
@@ -355,7 +284,7 @@ class _TriviaScreenState extends State<TriviaScreen> {
         if (result.isCorrect) _correctAnswers++;
         _score += result.pointsAwarded;
       });
-      unawaited(_refreshTriviaProgress());
+      unawaited(_refreshTriviaProgress(refreshChallenge: _isDailyChallenge));
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -369,19 +298,16 @@ class _TriviaScreenState extends State<TriviaScreen> {
           behavior: SnackBarBehavior.floating,
         ),
       );
-      _startTimer();
     }
   }
 
-  Future<void> _refreshTriviaProgress() async {
-    if (_authService.currentUser == null) return;
+  Future<void> _refreshTriviaProgress({bool refreshChallenge = false}) async {
+    if (!refreshChallenge || _authService.currentUser == null) return;
     try {
-      final summary = await ServiceLocator.gameProgress.getMyProgress();
-      final reviewQueue = await _triviaService.getMyReviewQueue();
+      final dailyChallenge = await _triviaService.getDailyChallengeStatus();
       if (!mounted) return;
       setState(() {
-        _progressSummary = summary;
-        _reviewQueue = reviewQueue;
+        _dailyChallengeStatus = dailyChallenge;
       });
     } catch (error) {
       debugPrint('Error refreshing trivia progress: $error');
@@ -389,7 +315,7 @@ class _TriviaScreenState extends State<TriviaScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'La respuesta se guardó, pero no se pudo actualizar tu progreso: $error',
+              'La respuesta se guardó, pero no se pudo actualizar el desafío diario: $error',
             ),
             behavior: SnackBarBehavior.floating,
           ),
@@ -407,29 +333,25 @@ class _TriviaScreenState extends State<TriviaScreen> {
         _isCorrect = null;
         _selectedAnswerIndex = null;
       });
-      _startTimer();
     } else {
       _finishGame();
     }
   }
 
-  void _finishGame({bool timeExpired = false}) {
+  void _finishGame() {
     if (_gameFinished || !mounted) return;
-    _timer?.cancel();
     _gameStopwatch.stop();
     setState(() {
       _gameFinished = true;
-      _finishedByTime = timeExpired;
       _isInGame = false;
       _isShowingResults = true;
       _isReviewingResults = false;
       _elapsedSeconds = _gameStopwatch.elapsed.inSeconds;
     });
-    unawaited(_refreshTriviaProgress());
+    unawaited(_refreshTriviaProgress(refreshChallenge: _isDailyChallenge));
   }
 
   void _returnToConfiguration() {
-    _timer?.cancel();
     _gameStopwatch.stop();
     setState(() {
       _isInGame = false;
@@ -439,13 +361,14 @@ class _TriviaScreenState extends State<TriviaScreen> {
       _isAnswered = false;
       _isCorrect = null;
       _selectedAnswerIndex = null;
+      _isDailyChallenge = false;
+      _dailyAttemptId = null;
     });
   }
 
   Future<void> _confirmExitGame() async {
     if (_isConfirmingGameExit || !_isInGame) return;
     _isConfirmingGameExit = true;
-    _timer?.cancel();
     _gameStopwatch.stop();
 
     final shouldExit = await showDialog<bool>(
@@ -474,14 +397,12 @@ class _TriviaScreenState extends State<TriviaScreen> {
     _isConfirmingGameExit = false;
     if (!mounted) return;
     if (shouldExit == true) {
-      _timer?.cancel();
       Navigator.of(context).pop();
       return;
     }
 
     if (_isInGame && !_gameFinished) {
       _gameStopwatch.start();
-      _startTimer();
     }
   }
 
@@ -508,14 +429,6 @@ class _TriviaScreenState extends State<TriviaScreen> {
     return '${minutes.toString().padLeft(2, '0')}:${remainder.toString().padLeft(2, '0')}';
   }
 
-  String get _resultDifficulty {
-    final difficulties = _trivias
-        .map((trivia) => _normalizeDifficulty(trivia.difficulty))
-        .toSet();
-    if (difficulties.length != 1) return 'Mixta';
-    return _difficultyLabel(difficulties.first);
-  }
-
   @override
   Widget build(BuildContext context) {
     return PopScope<Object?>(
@@ -530,7 +443,7 @@ class _TriviaScreenState extends State<TriviaScreen> {
                       ? (_isReviewingResults
                             ? 'Revisar resultados'
                             : 'Resultados')
-                      : 'Configurar trivia',
+                      : 'Trivia',
                 ),
                 backgroundColor: context.palette.primarySoft,
                 leading: _isReviewingResults
@@ -541,7 +454,8 @@ class _TriviaScreenState extends State<TriviaScreen> {
                       )
                     : null,
               ),
-        body: _isLoading
+        body: SafeArea(
+          child: _isLoading
             ? const LoadingIndicator(message: 'Cargando preguntas...')
             : _loadError != null
             ? EmptyStateWidget(
@@ -563,6 +477,7 @@ class _TriviaScreenState extends State<TriviaScreen> {
                   ? _buildResultsReview(context)
                   : _buildResultsSummary(context))
             : _buildConfiguration(context),
+        ),
       ),
     );
   }
@@ -605,17 +520,15 @@ class _TriviaScreenState extends State<TriviaScreen> {
                   shape: BoxShape.circle,
                 ),
                 child: Icon(
-                  _finishedByTime
-                      ? Icons.timer_off_rounded
-                      : Icons.emoji_events_rounded,
+                  Icons.emoji_events_rounded,
                   color: palette.primary,
                   size: 44,
                 ),
               ),
               const SizedBox(height: 14),
               Text(
-                _finishedByTime
-                    ? '¡Se acabó el tiempo!'
+                _isDailyChallenge
+                    ? 'Desafío diario completado'
                     : _correctAnswers == total
                     ? '¡Excelente trabajo!'
                     : 'Partida completada',
@@ -638,14 +551,27 @@ class _TriviaScreenState extends State<TriviaScreen> {
               ),
               const SizedBox(height: 8),
               Text(
-                '$accuracy% de precisión · Dificultad $_resultDifficulty',
+                '$accuracy% de precisión',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: palette.textSecondary, fontSize: 15),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                _isDailyChallenge
+                    ? 'Desafío diario · $_score XP'
+                    : 'Práctica libre · sin XP',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: palette.textSecondary,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
               if (_authService.currentUser == null) ...[
                 const SizedBox(height: 8),
                 Text(
-                  'Inicia sesión para guardar XP y sincronizar tus repasos.',
+                  'Inicia sesión para sincronizar tus repasos. '
+                  'La práctica no entrega XP.',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: palette.textSecondary, fontSize: 13),
                 ),
@@ -684,7 +610,7 @@ class _TriviaScreenState extends State<TriviaScreen> {
                   _ResultMetric(
                     icon: Icons.stars_rounded,
                     value: '$_score',
-                    label: 'XP ganados',
+                    label: _isDailyChallenge ? 'XP del reto' : 'XP',
                     color: palette.warning,
                   ),
                 ],
@@ -696,9 +622,11 @@ class _TriviaScreenState extends State<TriviaScreen> {
         SizedBox(
           height: 54,
           child: FilledButton.icon(
-            onPressed: _startGame,
+            onPressed: _startPractice,
             icon: const Icon(Icons.replay_rounded),
-            label: const Text('Jugar de nuevo'),
+            label: Text(
+              _isDailyChallenge ? 'Practicar sin XP' : 'Nueva práctica',
+            ),
           ),
         ),
         const SizedBox(height: 10),
@@ -713,7 +641,7 @@ class _TriviaScreenState extends State<TriviaScreen> {
         const SizedBox(height: 10),
         TextButton(
           onPressed: _returnToConfiguration,
-          child: const Text('Volver a configurar'),
+          child: const Text('Volver a Trivia'),
         ),
       ],
     );
@@ -844,269 +772,174 @@ class _TriviaScreenState extends State<TriviaScreen> {
   }
 
   Widget _buildConfiguration(BuildContext context) {
-    final availableCount = _availableTrivias.length;
-    final reviewIds = _reviewQueue.map((question) => question.triviaId).toSet();
-    final dueReviewCount = _availableTrivias
-        .where((trivia) => reviewIds.contains(trivia.id))
-        .length;
-    final questionCounts = _availableQuestionCounts;
+    final practiceCount = _allTrivias.length < 10 ? _allTrivias.length : 10;
 
     return ListView(
-      padding: AppTheme.defaultPadding,
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
       children: [
-        Container(
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [context.palette.primarySoft, context.palette.surface],
-            ),
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: context.palette.border),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 54,
-                height: 54,
-                decoration: BoxDecoration(
-                  color: context.palette.surface.withValues(alpha: 0.8),
-                  borderRadius: BorderRadius.circular(18),
-                ),
-                child: Icon(
-                  Icons.quiz_rounded,
-                  color: context.palette.primary,
-                  size: 29,
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Prepara tu partida',
-                      style: TextStyle(
-                        color: context.palette.textPrimary,
-                        fontSize: 20,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      '$availableCount preguntas disponibles · '
-                      '$dueReviewCount para repasar',
-                      style: AppTheme.bodyStyle(context),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
+        Text('Elige cómo jugar', style: AppTheme.titleStyle(context)),
+        const SizedBox(height: 6),
+        Text(
+          'Un reto para ganar XP o práctica libre.',
+          style: AppTheme.bodyStyle(context),
         ),
+        const SizedBox(height: 22),
+        _buildDailyChallengeCard(context),
         const SizedBox(height: 14),
-        _buildTriviaProgressCard(context, dueReviewCount),
-        const SizedBox(height: 24),
-        _ConfigSection(
-          icon: Icons.tune_rounded,
-          title: 'Configura tu partida',
-          subtitle: 'Elige la duración y la dificultad',
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Cantidad de preguntas', style: AppTheme.bodyStyle(context)),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 9,
-                runSpacing: 8,
-                children: _questionCountPresets
-                    .map(
-                      (count) => _ChoiceChip(
-                        label: '$count',
-                        selected: count == _selectedQuestionCount,
-                        enabled: questionCounts.contains(count),
-                        onTap: () =>
-                            setState(() => _selectedQuestionCount = count),
-                      ),
-                    )
-                    .toList(),
-              ),
-              if (questionCounts.isEmpty) ...[
-                const SizedBox(height: 8),
-                Text(
-                  'Se necesitan al menos 10 preguntas con estos filtros.',
-                  style: TextStyle(color: context.palette.textSecondary),
-                ),
-              ],
-              const SizedBox(height: 16),
-              Text('Dificultad', style: AppTheme.bodyStyle(context)),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 9,
-                runSpacing: 8,
-                children: _difficultyOptions
-                    .map(
-                      (difficulty) => _ChoiceChip(
-                        label: _difficultyLabel(difficulty),
-                        selected: difficulty == _selectedDifficulty,
-                        onTap: () => _setDifficulty(difficulty),
-                      ),
-                    )
-                    .toList(),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-        Container(
-          decoration: BoxDecoration(
-            color: context.palette.surface,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: context.palette.border),
-          ),
-          child: ExpansionTile(
-            initiallyExpanded: _showMoreOptions,
-            onExpansionChanged: (expanded) {
-              setState(() => _showMoreOptions = expanded);
-            },
-            leading: Icon(
-              Icons.more_horiz_rounded,
-              color: context.palette.primary,
-            ),
-            title: const Text('Más opciones'),
-            subtitle: const Text('Categoría y límite de tiempo'),
-            childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
-            children: [
-              _ConfigSection(
-                icon: Icons.category_rounded,
-                title: 'Categoría',
-                subtitle: 'Escoge el grupo de fauna',
-                child: Wrap(
-                  spacing: 10,
-                  runSpacing: 10,
-                  children: _availableCategories
-                      .map(
-                        (category) => _ChoiceChip(
-                          label: _categoryLabel(category),
-                          icon: _categoryIcon(category),
-                          selected: category == _selectedCategory,
-                          onTap: () => _setCategory(category),
-                        ),
-                      )
-                      .toList(),
-                ),
-              ),
-              const SizedBox(height: 12),
-              _ConfigSection(
-                icon: Icons.timer_outlined,
-                title: 'Límite de tiempo',
-                subtitle: 'Opcional; no aumenta la XP',
-                child: Wrap(
-                  spacing: 10,
-                  runSpacing: 10,
-                  children: _timeLimits
-                      .map(
-                        (timeLimit) => _ChoiceChip(
-                          label: timeLimit == null
-                              ? 'Sin límite'
-                              : '${timeLimit ~/ 60} min',
-                          icon: Icons.timer_rounded,
-                          selected: timeLimit == _selectedTimeLimit,
-                          onTap: () =>
-                              setState(() => _selectedTimeLimit = timeLimit),
-                        ),
-                      )
-                      .toList(),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 26),
-        if (dueReviewCount > 0) ...[
-          SizedBox(
-            height: 52,
-            child: OutlinedButton.icon(
-              onPressed: () => _startGame(focusReviews: true),
-              icon: const Icon(Icons.replay_circle_filled_rounded),
-              label: Text('Priorizar $dueReviewCount repasos vencidos'),
-            ),
-          ),
-          const SizedBox(height: 10),
-        ],
-        SizedBox(
-          height: 56,
-          child: FilledButton.icon(
-            onPressed: questionCounts.isEmpty ? null : _startGame,
-            icon: const Icon(Icons.play_arrow_rounded),
-            label: Text(
-              questionCounts.isEmpty
-                  ? 'Se necesitan al menos 10 preguntas'
-                  : 'Comenzar partida',
-            ),
-          ),
-        ),
+        _buildPracticeCard(context, practiceCount),
       ],
     );
   }
 
-  Widget _buildTriviaProgressCard(BuildContext context, int dueReviewCount) {
-    final user = _authService.currentUser;
-    final summary = _progressSummary;
+  Widget _buildPracticeCard(BuildContext context, int practiceCount) {
     final palette = context.palette;
-
     return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: palette.surface,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(24),
         border: Border.all(color: palette.border),
       ),
-      child: user == null
-          ? Row(
-              children: [
-                Icon(Icons.sync_disabled_rounded, color: palette.primary),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    'Inicia sesión para guardar XP y sincronizar tus repasos.',
-                    style: AppTheme.bodyStyle(context),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.shuffle_rounded, color: palette.primary, size: 23),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Modo práctica',
+                  style: TextStyle(
+                    color: palette.textPrimary,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
-              ],
-            )
-          : Row(
-              children: [
-                Expanded(
-                  child: _ProgressValue(
-                    label: 'XP',
-                    value: '${summary?.totalXp ?? 0}',
-                    icon: Icons.stars_rounded,
-                  ),
+              ),
+              Text(
+                '0 XP',
+                style: TextStyle(
+                  color: palette.textSecondary,
+                  fontWeight: FontWeight.w700,
                 ),
-                Expanded(
-                  child: _ProgressValue(
-                    label: 'Rango',
-                    value: _naturalistRank(summary?.totalXp ?? 0),
-                    icon: Icons.workspace_premium_rounded,
-                  ),
-                ),
-                Expanded(
-                  child: _ProgressValue(
-                    label: 'Por repasar',
-                    value: '$dueReviewCount',
-                    icon: Icons.replay_rounded,
-                  ),
-                ),
-              ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '$practiceCount preguntas al azar · sin repetir en cada partida',
+            style: TextStyle(color: palette.textSecondary, height: 1.35),
+          ),
+          const SizedBox(height: 16),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: _startPractice,
+              icon: const Icon(Icons.play_arrow_rounded),
+              label: const Text('Empezar práctica'),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size.fromHeight(50),
+              ),
             ),
+          ),
+        ],
+      ),
     );
   }
 
-  String _naturalistRank(int points) {
-    return GameProgressModel.rankForXp(points).name;
+  Widget _buildDailyChallengeCard(BuildContext context) {
+    final status = _dailyChallengeStatus;
+    final authenticated = _authService.currentUser != null;
+    final palette = context.palette;
+    final String subtitle;
+    final String buttonLabel;
+
+    if (!authenticated) {
+      subtitle = 'Mismo para todos · 10 preguntas · 25 XP · 1 intento al día';
+      buttonLabel = 'Inicia sesión para participar';
+    } else if (status == null || !status.isAvailable) {
+      subtitle = status == null
+          ? 'No se pudo consultar el desafío diario.'
+          : 'Se necesitan 10 preguntas activas. '
+                'Disponibles: ${status.questionCount}.';
+      buttonLabel = 'No disponible hoy';
+    } else if (status.isCompleted) {
+      subtitle =
+          'Completado · ${status.correctAnswers}/${status.questionCount} '
+          'correctas · +${status.pointsAwarded} XP';
+      buttonLabel = 'Desafío completado';
+    } else if (status.hasStarted) {
+      subtitle =
+          'Mismo desafío para todos · ${status.answeredCount}/'
+          '${status.questionCount} respondidas';
+      buttonLabel = _isStartingDailyChallenge
+          ? 'Abriendo desafío...'
+          : 'Continuar desafío · ${status.rewardPoints} XP';
+    } else {
+      subtitle =
+          'Mismo para todos · 10 preguntas · ${status.rewardPoints} XP · '
+          '1 intento al día';
+      buttonLabel = _isStartingDailyChallenge
+          ? 'Abriendo desafío...'
+          : 'Jugar desafío diario';
+    }
+
+    final VoidCallback? onPressed = !authenticated
+        ? _openLogin
+        : status != null &&
+              status.isAvailable &&
+              !status.isCompleted &&
+              !_isStartingDailyChallenge
+        ? _startDailyChallenge
+        : null;
+
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: palette.primarySoft,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: palette.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.today_rounded, color: palette.primary),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Text(
+                  'Desafío diario de Trivia',
+                  style: TextStyle(
+                    color: palette.textPrimary,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            subtitle,
+            style: TextStyle(color: palette.textSecondary, height: 1.35),
+          ),
+          const SizedBox(height: 16),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: onPressed,
+              icon: Icon(
+                status?.isCompleted == true
+                    ? Icons.check_circle_outline_rounded
+                    : Icons.play_arrow_rounded,
+              ),
+              label: Text(buttonLabel),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   String _nextReviewLabel(DateTime? nextReviewAt) {
@@ -1184,14 +1017,17 @@ class _TriviaScreenState extends State<TriviaScreen> {
       return 'No fue esta vez. La respuesta correcta está marcada en verde.';
     }
     if (_authService.currentUser == null) {
-      return '¡Correcto! Inicia sesión para guardar XP y programar repasos.';
+      return '¡Correcto! Inicia sesión para sincronizar tus repasos.';
     }
     if (_pointsAwardedByQuestion[_currentIndex] > 0) {
       return '¡Correcto! Ganaste '
           '${_pointsAwardedByQuestion[_currentIndex]} XP.';
     }
+    if (_isDailyChallenge) {
+      return '¡Correcto! Completa las 10 preguntas para recibir el XP diario.';
+    }
     return '¡Correcto! Esta respuesta quedó registrada; sigue practicando '
-        'y volveremos a mostrarla para reforzar tu memoria.';
+        'para reforzar tu memoria. La práctica no entrega XP.';
   }
 
   Widget _buildProgressIndicator(BuildContext context) {
@@ -1241,46 +1077,6 @@ class _TriviaScreenState extends State<TriviaScreen> {
               ),
             ),
             const SizedBox(width: 12),
-            if (_selectedTimeLimit != null)
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 11,
-                  vertical: 10,
-                ),
-                decoration: BoxDecoration(
-                  color: _remainingSeconds <= 10
-                      ? palette.error.withValues(alpha: 0.12)
-                      : palette.surface.withValues(alpha: 0.85),
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(
-                    color: _remainingSeconds <= 10
-                        ? palette.error.withValues(alpha: 0.3)
-                        : palette.border,
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.timer_rounded,
-                      size: 18,
-                      color: _remainingSeconds <= 10
-                          ? palette.error
-                          : palette.primary,
-                    ),
-                    const SizedBox(width: 5),
-                    Text(
-                      _formatTime(_remainingSeconds),
-                      style: TextStyle(
-                        color: _remainingSeconds <= 10
-                            ? palette.error
-                            : palette.textPrimary,
-                        fontWeight: FontWeight.w800,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
           ],
         ),
       ],
@@ -1321,7 +1117,7 @@ class _TriviaScreenState extends State<TriviaScreen> {
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child: Text(
-                  'Hasta ${trivia.points} XP',
+                  _isDailyChallenge ? 'XP al completar' : 'Práctica · sin XP',
                   style: TextStyle(
                     color: palette.primary,
                     fontSize: 13,
@@ -1474,114 +1270,6 @@ class _TriviaScreenState extends State<TriviaScreen> {
   }
 }
 
-class _ConfigSection extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final Widget child;
-
-  const _ConfigSection({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.child,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    return Container(
-      padding: const EdgeInsets.all(17),
-      decoration: AppTheme.cardDecoration(context),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(icon, color: palette.primary, size: 22),
-              const SizedBox(width: 9),
-              Expanded(
-                child: Text(
-                  title,
-                  style: TextStyle(
-                    color: palette.textPrimary,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Padding(
-            padding: const EdgeInsets.only(left: 31),
-            child: Text(subtitle, style: AppTheme.bodyStyle(context)),
-          ),
-          const SizedBox(height: 15),
-          child,
-        ],
-      ),
-    );
-  }
-}
-
-class _ChoiceChip extends StatelessWidget {
-  final String label;
-  final bool selected;
-  final bool enabled;
-  final VoidCallback onTap;
-  final IconData? icon;
-
-  const _ChoiceChip({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-    this.enabled = true,
-    this.icon,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    return ChoiceChip(
-      label: Text(label),
-      avatar: icon == null
-          ? null
-          : Icon(
-              icon,
-              size: 17,
-              color: !enabled
-                  ? palette.textSecondary.withValues(alpha: 0.45)
-                  : selected
-                  ? palette.primary
-                  : palette.textSecondary,
-            ),
-      selected: selected,
-      onSelected: enabled ? (_) => onTap() : null,
-      showCheckmark: false,
-      labelStyle: TextStyle(
-        color: !enabled
-            ? palette.textSecondary.withValues(alpha: 0.45)
-            : selected
-            ? palette.primary
-            : palette.textSecondary,
-        fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-      ),
-      backgroundColor: palette.surface,
-      selectedColor: palette.primarySoft,
-      side: BorderSide(
-        color: !enabled
-            ? palette.border.withValues(alpha: 0.5)
-            : selected
-            ? palette.primary
-            : palette.border,
-        width: selected ? 1.4 : 1,
-      ),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-    );
-  }
-}
-
 class _ResultMetric extends StatelessWidget {
   final IconData icon;
   final String value;
@@ -1632,43 +1320,6 @@ class _ResultMetric extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _ProgressValue extends StatelessWidget {
-  final String label;
-  final String value;
-  final IconData icon;
-
-  const _ProgressValue({
-    required this.label,
-    required this.value,
-    required this.icon,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Icon(icon, color: context.palette.primary, size: 20),
-        const SizedBox(height: 4),
-        Text(
-          value,
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            color: context.palette.textPrimary,
-            fontSize: 13,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          label,
-          textAlign: TextAlign.center,
-          style: TextStyle(color: context.palette.textSecondary, fontSize: 11),
-        ),
-      ],
     );
   }
 }

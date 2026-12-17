@@ -1,8 +1,10 @@
 import 'package:flutter/foundation.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../supabase/supabase_service.dart';
 import '../models/billing_admin_page.dart';
+import '../../../shared/geo/chile_region.dart';
 
 /// Modelo tipado para las estadísticas del dashboard administrativo.
 class DashboardStats {
@@ -133,14 +135,88 @@ class AdminService {
   // ---------------------------------------------------------------------
   Future<List<Map<String, dynamic>>> getRecentMapDetections({
     int limit = 100,
+    required List<ChileRegion> regions,
+    ChileRegion? region,
+    LatLng? nearby,
   }) async {
-    final response = await _client
-        .from('detections')
-        .select('id, location_lat, location_lng')
-        .order('created_at', ascending: false)
-        .limit(limit);
+    final bounds = region?.searchBounds.toList() ?? [ChileRegion.chileBounds];
+    if (nearby != null) {
+      bounds.add(
+        RegionBounds(
+          minLatitude: nearby.latitude - 0.25,
+          maxLatitude: nearby.latitude + 0.25,
+          minLongitude: nearby.longitude - 0.25,
+          maxLongitude: nearby.longitude + 0.25,
+        ),
+      );
+    }
 
-    return List<Map<String, dynamic>>.from(response);
+    final requests = await Future.wait(
+      bounds.map((area) {
+        return _client
+            .from('detections')
+            .select('id, species_id, location_lat, location_lng, created_at')
+            .gte('location_lat', area.minLatitude)
+            .lte('location_lat', area.maxLatitude)
+            .gte('location_lng', area.minLongitude)
+            .lte('location_lng', area.maxLongitude)
+            .order('created_at', ascending: false)
+            .limit(limit * 10);
+      }),
+    );
+
+    final detectionsById = <String, Map<String, dynamic>>{};
+    for (final response in requests) {
+      for (final row in response) {
+        final detection = Map<String, dynamic>.from(row);
+        final latitude = (detection['location_lat'] as num?)?.toDouble();
+        final longitude = (detection['location_lng'] as num?)?.toDouble();
+        if (latitude == null || longitude == null) continue;
+
+        final point = LatLng(latitude, longitude);
+        final isInSelectedArea = region != null
+            ? region.contains(point)
+            : regions.any((item) => item.contains(point));
+        if (!isInSelectedArea) continue;
+
+        final id = detection['id']?.toString();
+        if (id != null) detectionsById[id] = detection;
+      }
+    }
+
+    final detections = detectionsById.values.toList()
+      ..sort((a, b) {
+        final aCreated = a['created_at']?.toString() ?? '';
+        final bCreated = b['created_at']?.toString() ?? '';
+        return bCreated.compareTo(aCreated);
+      });
+    final recent = detections.take(limit).toList();
+    final speciesIds = recent
+        .map((detection) => detection['species_id'])
+        .whereType<num>()
+        .map((id) => id.toInt())
+        .toSet()
+        .toList();
+    final speciesById = <int, Map<String, dynamic>>{};
+    if (speciesIds.isNotEmpty) {
+      final speciesResponse = await _client
+          .from('species')
+          .select('id, name_common, image_url')
+          .inFilter('id', speciesIds);
+      for (final row in speciesResponse) {
+        final species = Map<String, dynamic>.from(row);
+        final id = (species['id'] as num?)?.toInt();
+        if (id != null) speciesById[id] = species;
+      }
+    }
+
+    for (final detection in recent) {
+      final speciesId = (detection['species_id'] as num?)?.toInt();
+      final species = speciesId == null ? null : speciesById[speciesId];
+      detection['species_name'] = species?['name_common'];
+      detection['image_url'] = species?['image_url'];
+    }
+    return recent;
   }
 
   // ---------------------------------------------------------------------

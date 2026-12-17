@@ -50,6 +50,7 @@ dependencies:
   web: ^1.1.1
 
   material_ui: any
+  gal: ^3.0.2
 dev_dependencies:
   flutter_lints: ^6.0.0
   flutter_test:
@@ -61,6 +62,7 @@ flutter:
   assets:
     - assets/models/
     - assets/icon/
+    - assets/geo/chile_regions.json
     - .env
 
 flutter_launcher_icons:

@@ -22,8 +22,13 @@ lib/
 │   └── widgets/
 │
 ├── shared/
-│   └── ai/
-│       └── services/
+│   ├── ai/
+│   │   └── services/
+│   ├── geo/
+│   │   ├── chile_region.dart
+│   │   └── sighting_clusterer.dart
+│   └── widgets/
+│       └── species_map_bubble.dart
 │
 ├── web/
 │   ├── main.dart
@@ -100,8 +105,14 @@ Organiza las funcionalidades móviles por dominio:
 - `camera/`: cámara, captura y resultados.
 - `gallery/`: catálogo y datos de especies.
 - `home/`: pantalla inicial.
+- `map/`: mapa privado de avistamientos geolocalizados del usuario.
 - `profile/`: perfil, configuración y estadísticas del usuario.
+- `subscription/`: presentación visual del plan de suscripción móvil.
 - `trivia/`: trivias y gamificación.
+
+El XP se registra en el ledger de Supabase. Solo los desafíos diarios
+completados y las identificaciones válidas pueden otorgarlo; la práctica y los
+repasos no conceden XP. Los límites diarios se validan en el backend.
 
 Cada feature puede contener:
 
@@ -122,6 +133,15 @@ SpeciesNet utilizado por Mobile y por el laboratorio Web. El controlador de
 cámara y su gestión de recursos siguen siendo propios de Mobile. La inferencia
 usa `flutter_onnxruntime`, que tiene implementaciones nativas y Web.
 
+`lib/shared/geo/chile_region.dart` carga los límites regionales compartidos por
+el mapa móvil y el panel administrativo. Los datos del mapa móvil se limitan a
+los avistamientos del usuario autenticado; no expone ubicaciones de terceros.
+`sighting_clusterer.dart` agrupa por zona en celdas aproximadas de 10 a 250 km,
+según el zoom, y `shared/widgets/species_map_bubble.dart` muestra la imagen
+representativa sin exponer el número de registros. Ambos mapas limitan la
+cámara y las teselas de OpenStreetMap a los límites de Chile, y reutilizan la
+capa regional simplificada para evitar reprocesar sus geometrías al desplazarse.
+
 El panel Web carga ONNX Runtime Web desde `web/index.html` y consume los mismos
 modelos de `assets/models/`. Su servicio orquesta la inferencia, pero no guarda
 detecciones en Supabase.
@@ -132,6 +152,7 @@ Contiene la infraestructura utilizada por la aplicación móvil:
 
 - `constants/app_constants.dart`: constantes de la aplicación.
 - `constants/app_texts.dart`: textos reutilizables.
+- `preferences/app_preferences.dart`: preferencias locales de la aplicación.
 - `service_locator.dart`: registro de servicios usados por Mobile.
 - `theme/app_theme.dart`: tema visual móvil.
 - `theme/colors.dart`: paleta visual móvil.
@@ -216,7 +237,9 @@ Contiene la interfaz del panel:
 - `lib/web/presentation/screens/animal_analysis_screen.dart`: laboratorio Web
   para analizar imágenes sin persistir detecciones.
 - `lib/web/presentation/screens/admin_map_screen.dart`: mapa interactivo de
-  avistamientos recientes con ubicación, usando teselas de OpenStreetMap.
+  avistamientos recientes con ubicación, centrado por geolocalización y filtro
+  por regiones de Chile. Los límites regionales se mantienen como un asset
+  offline en `assets/geo/chile_regions.json`.
 - `lib/web/presentation/screens/parts/`: componentes internos del shell y las
   pestañas administrativas. Se mantienen como `part` del dashboard mientras
   conservan dependencias privadas compartidas.

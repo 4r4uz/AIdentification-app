@@ -81,6 +81,22 @@ class DetectionService {
     );
   }
 
+  Future<List<Map<String, dynamic>>> getUserMapDetections(
+    String userId, {
+    int limit = 500,
+  }) async {
+    final response = await _supabaseService.client
+        .from('detections')
+        .select('id, species_id, location_lat, location_lng, created_at')
+        .eq('user_id', userId)
+        .not('location_lat', 'is', null)
+        .not('location_lng', 'is', null)
+        .order('created_at', ascending: false)
+        .limit(limit);
+
+    return List<Map<String, dynamic>>.from(response);
+  }
+
   Future<int> getTotalDetectionsCount(String userId) async {
     try {
       final response = await _supabaseService.client

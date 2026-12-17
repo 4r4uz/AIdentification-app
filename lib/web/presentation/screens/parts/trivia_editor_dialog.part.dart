@@ -13,7 +13,6 @@ class _TriviaEditorDialogState extends State<_TriviaEditorDialog> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _questionController;
   late final TextEditingController _categoryController;
-  late final TextEditingController _pointsController;
   late final TextEditingController _explanationController;
   late final TextEditingController _sourceUrlController;
   late final List<TextEditingController> _optionControllers;
@@ -29,9 +28,6 @@ class _TriviaEditorDialogState extends State<_TriviaEditorDialog> {
     );
     _categoryController = TextEditingController(
       text: trivia?['category']?.toString() ?? '',
-    );
-    _pointsController = TextEditingController(
-      text: (trivia?['points'] as num?)?.toString() ?? '10',
     );
     _explanationController = TextEditingController(
       text: trivia?['explanation']?.toString() ?? '',
@@ -63,7 +59,6 @@ class _TriviaEditorDialogState extends State<_TriviaEditorDialog> {
   void dispose() {
     _questionController.dispose();
     _categoryController.dispose();
-    _pointsController.dispose();
     _explanationController.dispose();
     _sourceUrlController.dispose();
     for (final controller in _optionControllers) {
@@ -95,7 +90,7 @@ class _TriviaEditorDialogState extends State<_TriviaEditorDialog> {
       'question': _questionController.text.trim(),
       'category': _categoryController.text.trim(),
       'difficulty': _difficulty,
-      'points': int.parse(_pointsController.text.trim()),
+      'points': (widget.trivia?['points'] as num?)?.toInt() ?? 10,
       'options': _optionControllers
           .map((controller) => controller.text.trim())
           .toList(growable: false),
@@ -193,22 +188,16 @@ class _TriviaEditorDialogState extends State<_TriviaEditorDialog> {
                           },
                         ),
                       ),
-                      SizedBox(
-                        width: 120,
-                        child: TextFormField(
-                          controller: _pointsController,
-                          keyboardType: TextInputType.number,
-                          style: TextStyle(color: AppColors.textPrimary),
-                          decoration: _decoration('Puntos'),
-                          validator: (value) {
-                            final points = int.tryParse(value?.trim() ?? '');
-                            return points == null || points <= 0
-                                ? 'Usa un valor > 0.'
-                                : null;
-                          },
-                        ),
-                      ),
                     ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'La XP se gana al completar el desafío diario, no por '
+                    'cada respuesta.',
+                    style: TextStyle(
+                      color: AppColors.textSecondary,
+                      fontSize: 12,
+                    ),
                   ),
                   const SizedBox(height: 20),
                   Row(

@@ -32,7 +32,7 @@ class _GameProgressScreenState extends State<GameProgressScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Progreso de minijuegos'),
+        title: const Text('Progreso y niveles'),
         backgroundColor: context.palette.primarySoft,
       ),
       body: FutureBuilder<GameProgressModel?>(
@@ -82,10 +82,11 @@ class _GameProgressScreenState extends State<GameProgressScreen> {
                     border: Border.all(color: context.palette.border),
                   ),
                   child: Text(
-                    'El XP y el nivel son globales para tu cuenta, no se '
-                    'reinician entre minijuegos. Trivia ya aporta XP mediante '
-                    'respuestas correctas y repasos espaciados. Los próximos '
-                    'minijuegos usarán el mismo progreso. Fallar no quita XP.',
+                    'El XP es global para tu cuenta. El desafío diario de '
+                    'Trivia da 25 XP al completarlo una vez al día; la práctica '
+                    'libre no da XP. Cada uno de tus primeros cinco '
+                    'avistamientos válidos del día da 5 XP. Los repasos ayudan '
+                    'a medir tu aprendizaje, pero no entregan XP.',
                     style: TextStyle(
                       color: context.palette.textPrimary,
                       height: 1.45,

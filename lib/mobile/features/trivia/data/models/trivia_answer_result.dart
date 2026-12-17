@@ -4,6 +4,9 @@ class TriviaAnswerResult {
   final int pointsAwarded;
   final int? reviewStage;
   final DateTime? nextReviewAt;
+  final int? answeredCount;
+  final int? questionCount;
+  final bool challengeCompleted;
 
   const TriviaAnswerResult({
     required this.isCorrect,
@@ -11,6 +14,9 @@ class TriviaAnswerResult {
     required this.pointsAwarded,
     this.reviewStage,
     this.nextReviewAt,
+    this.answeredCount,
+    this.questionCount,
+    this.challengeCompleted = false,
   });
 
   factory TriviaAnswerResult.fromJson(Map<String, dynamic> json) {
@@ -24,6 +30,9 @@ class TriviaAnswerResult {
       nextReviewAt: nextReviewAt == null
           ? null
           : DateTime.parse(nextReviewAt as String),
+      answeredCount: (json['answered_count'] as num?)?.toInt(),
+      questionCount: (json['question_count'] as num?)?.toInt(),
+      challengeCompleted: json['is_completed'] as bool? ?? false,
     );
   }
 }

@@ -335,7 +335,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Perfil'),
-        backgroundColor: context.palette.primarySoft,
+        backgroundColor: context.palette.background,
         actions: [
           IconButton(
             tooltip: 'Configuración',
@@ -370,7 +370,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       color: context.palette.primary,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
         children: [
           if (_isLoading)
             const _ProfileSkeleton()
@@ -438,22 +438,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         letterSpacing: -.4,
                       ),
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Explorador de fauna chilena',
-                      style: TextStyle(
-                        color: palette.textSecondary,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
                   ],
                 ),
               ),
             ],
           ),
         ),
-        const SizedBox(height: 24),
+        const SizedBox(height: 18),
         _ProfileSectionTitle(
           icon: Icons.bar_chart_rounded,
           title: 'Tus estadísticas',
@@ -468,7 +459,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 child: _ProfileStat(
                   icon: Icons.pets_rounded,
                   value: _hasCollectionStats ? '$_discoveredSpeciesCount' : '—',
-                  label: 'Especies descubiertas',
+                  label: 'Especies',
                 ),
               ),
               Container(width: 1, height: 76, color: palette.border),
@@ -476,13 +467,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 child: _ProfileStat(
                   icon: Icons.camera_alt_rounded,
                   value: '$_totalDetections',
-                  label: 'Avistamientos registrados',
+                  label: 'Avistamientos',
                 ),
               ),
             ],
           ),
         ),
-        const SizedBox(height: 24),
+        const SizedBox(height: 18),
         _ProfileSectionTitle(
           icon: Icons.workspace_premium_rounded,
           title: 'Nivel y minijuegos',
@@ -509,8 +500,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
           )
         else if (_gameProgress != null)
-          GameProgressCard(progress: _gameProgress!, showAllRanks: true),
-        const SizedBox(height: 24),
+          GameProgressCard(progress: _gameProgress!, showAllRanks: false),
+        const SizedBox(height: 18),
         _ProfileSectionTitle(icon: Icons.star_rounded, title: 'Tu colección'),
         const SizedBox(height: 12),
         Material(
@@ -520,7 +511,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             onTap: _openCollection,
             borderRadius: BorderRadius.circular(24),
             child: Container(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(24),
                 border: Border.all(color: palette.border),
@@ -528,56 +519,65 @@ class _ProfileScreenState extends State<ProfileScreen> {
               child: Row(
                 children: [
                   Container(
-                    width: 68,
-                    height: 68,
+                    width: 48,
+                    height: 48,
                     decoration: BoxDecoration(
                       color: palette.primarySoft,
-                      borderRadius: BorderRadius.circular(20),
+                      borderRadius: BorderRadius.circular(16),
                     ),
                     child: Icon(
                       Icons.menu_book_rounded,
                       color: palette.primary,
-                      size: 36,
+                      size: 25,
                     ),
                   ),
-                  const SizedBox(width: 14),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          _hasCollectionStats
-                              ? 'Completa tu colección'
-                              : 'Tu colección',
-                          style: TextStyle(
-                            color: palette.textPrimary,
-                            fontSize: 16,
-                            fontWeight: FontWeight.w800,
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'Especies descubiertas',
+                                style: TextStyle(
+                                  color: palette.textPrimary,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            Text(
+                              _hasCollectionStats
+                                  ? '$_discoveredSpeciesCount / $_totalSpeciesCount'
+                                  : '—',
+                              style: TextStyle(
+                                color: palette.textSecondary,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: LinearProgressIndicator(
+                            value: !_hasCollectionStats || _totalSpeciesCount == 0
+                                ? 0
+                                : (_discoveredSpeciesCount / _totalSpeciesCount)
+                                    .clamp(0.0, 1.0),
+                            minHeight: 6,
+                            backgroundColor: palette.surfaceMuted,
+                            color: palette.primary,
                           ),
                         ),
-                        const SizedBox(height: 5),
-                        Text(
-                          _hasCollectionStats
-                              ? 'Descubriste $_discoveredSpeciesCount de $_totalSpeciesCount especies'
-                              : 'No se pudo cargar el progreso. Toca para reintentar.',
-                          style: TextStyle(
-                            color: palette.textSecondary,
-                            fontSize: 13,
-                          ),
-                        ),
-                        if (_hasCollectionStats) ...[
-                          const SizedBox(height: 10),
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(8),
-                            child: LinearProgressIndicator(
-                              value: _totalSpeciesCount == 0
-                                  ? 0
-                                  : (_discoveredSpeciesCount /
-                                            _totalSpeciesCount)
-                                        .clamp(0.0, 1.0),
-                              minHeight: 7,
-                              backgroundColor: palette.surfaceMuted,
-                              color: palette.primary,
+                        if (!_hasCollectionStats) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            'Toca para reintentar.',
+                            style: TextStyle(
+                              color: palette.textSecondary,
+                              fontSize: 12,
                             ),
                           ),
                         ],
@@ -631,17 +631,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
               const SizedBox(height: 8),
               Text(
-                'Puedes identificar animales sin una cuenta. Inicia sesión o crea una cuenta para guardar tus hallazgos y acceder a la galería.',
+                'Crea una cuenta para guardar tus hallazgos y progreso.',
                 textAlign: TextAlign.center,
                 style: AppTheme.bodyStyle(context),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 6),
               Text(
-                'Al iniciar sesión también guardarás tu XP y nivel de '
-                'minijuegos, compartidos entre Trivia y los juegos que '
-                'agreguemos después.',
+                'La cámara está disponible sin cuenta.',
                 textAlign: TextAlign.center,
-                style: AppTheme.bodyStyle(context),
+                style: TextStyle(
+                  color: palette.textSecondary,
+                  fontSize: 13,
+                ),
               ),
               const SizedBox(height: 24),
               SizedBox(

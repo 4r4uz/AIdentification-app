@@ -8,6 +8,7 @@ import '/mobile/core/theme/app_theme.dart';
 import '/mobile/core/theme/colors.dart';
 import '/mobile/features/auth/data/services/auth_service.dart';
 import '/mobile/features/profile/data/services/profile_service.dart';
+import '/mobile/features/profile/data/services/profile_refresh_notifier.dart';
 import '/mobile/features/profile/presentation/screens/profile_settings_screen.dart';
 import '/mobile/features/gamification/data/models/game_progress_model.dart';
 import '/mobile/features/gamification/presentation/screens/game_progress_screen.dart';
@@ -56,6 +57,7 @@ class _HomeScreenState extends State<HomeScreen> {
         _loadProfileImage();
       }
     });
+    ProfileRefreshNotifier.detectionSaved.addListener(_onDetectionSaved);
     _factsFuture = _speciesService.getAllSpeciesFacts();
     _speciesStatsFuture = _loadSpeciesStats();
     _gameProgressFuture = _loadGameProgress();
@@ -65,7 +67,13 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     _authSubscription?.cancel();
+    ProfileRefreshNotifier.detectionSaved.removeListener(_onDetectionSaved);
     super.dispose();
+  }
+
+  void _onDetectionSaved() {
+    if (!mounted || _authService.currentUser == null) return;
+    setState(() => _gameProgressFuture = _loadGameProgress());
   }
 
   Future<void> _loadProfileImage() async {
@@ -186,9 +194,13 @@ class _HomeScreenState extends State<HomeScreen> {
                         padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
                         sliver: SliverList(
                           delegate: SliverChildListDelegate([
+                            _IdentifyActionCard(
+                              onTap: () => widget.onNavigate?.call(1),
+                            ),
+                            const SizedBox(height: 18),
                             _CollectionSummary(
                               statsFuture: _speciesStatsFuture,
-                              onTap: () => widget.onNavigate?.call(2),
+                              onTap: () => widget.onNavigate?.call(3),
                             ),
                             const SizedBox(height: 18),
                             _FactsCarousel(factsFuture: _factsFuture),
@@ -206,6 +218,126 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _IdentifyActionCard extends StatefulWidget {
+  final VoidCallback? onTap;
+
+  const _IdentifyActionCard({required this.onTap});
+
+  @override
+  State<_IdentifyActionCard> createState() => _IdentifyActionCardState();
+}
+
+class _IdentifyActionCardState extends State<_IdentifyActionCard>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _auraController;
+  late final Animation<double> _auraAnimation;
+
+  @override
+  void initState() {
+    super.initState();
+    _auraController = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 3),
+    )..repeat(reverse: true);
+    _auraAnimation = Tween<double>(begin: 0.85, end: 1.15).animate(
+      CurvedAnimation(parent: _auraController, curve: Curves.easeInOut),
+    );
+  }
+
+  @override
+  void dispose() {
+    _auraController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+
+    return AnimatedBuilder(
+      animation: _auraAnimation,
+      builder: (context, child) {
+        return Stack(
+          alignment: Alignment.center,
+          children: [
+            // Aura pululante detrás del botón.
+            Container(
+              width: 90 * _auraAnimation.value,
+              height: 90 * _auraAnimation.value,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(
+                  colors: [
+                    palette.primary.withValues(
+                      alpha: 0.35 * (1 - _auraAnimation.value).clamp(0.0, 1.0),
+                    ),
+                    palette.primary.withValues(alpha: 0.0),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+      child: Material(
+        color: palette.primary,
+        borderRadius: BorderRadius.circular(24),
+        child: InkWell(
+          onTap: widget.onTap,
+          borderRadius: BorderRadius.circular(24),
+          child: Padding(
+            padding: const EdgeInsets.all(18),
+            child: Row(
+              children: [
+                Container(
+                  width: 52,
+                  height: 52,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: const Icon(
+                    Icons.center_focus_strong_rounded,
+                    color: Colors.white,
+                    size: 28,
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Identifica un animal',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Toma una foto para identificar fauna. Sin cuenta.',
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.88),
+                          fontSize: 13,
+                          height: 1.3,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                const Icon(Icons.arrow_forward_rounded, color: Colors.white),
+              ],
+            ),
           ),
         ),
       ),
@@ -396,7 +528,8 @@ class _FactsCarousel extends StatefulWidget {
   State<_FactsCarousel> createState() => _FactsCarouselState();
 }
 
-class _FactsCarouselState extends State<_FactsCarousel> {
+class _FactsCarouselState extends State<_FactsCarousel>
+    with SingleTickerProviderStateMixin {
   static const _initialPage = 9999;
 
   final PageController _pageController = PageController(
@@ -816,76 +949,96 @@ class _ExploreGameCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.palette;
 
-    return Material(
-      color: isAvailable ? palette.primarySoft : palette.surface,
-      borderRadius: BorderRadius.circular(AppTheme.cardRadius),
-      child: InkWell(
-        onTap: onTap,
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: 0.0, end: 1.0),
+      duration: const Duration(milliseconds: 600),
+      curve: Curves.easeOutCubic,
+      builder: (context, value, child) {
+        return Opacity(
+          opacity: value,
+          child: Transform.scale(scale: 0.94 + (0.06 * value), child: child),
+        );
+      },
+      child: Material(
+        color: isAvailable ? palette.primarySoft : palette.surface,
         borderRadius: BorderRadius.circular(AppTheme.cardRadius),
-        child: Ink(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                palette.primarySoft.withValues(alpha: isAvailable ? 0.9 : 0.6),
-                palette.surface,
-              ],
-            ),
-            borderRadius: BorderRadius.circular(AppTheme.cardRadius),
-            border: Border.all(
-              color: isAvailable
-                  ? palette.primary.withValues(alpha: 0.3)
-                  : palette.border,
-            ),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(13),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: palette.surface.withValues(alpha: 0.78),
-                        borderRadius: BorderRadius.circular(13),
-                      ),
-                      child: Icon(game.icon, color: palette.primary, size: 24),
-                    ),
-                    const Spacer(),
-                    Icon(
-                      isAvailable
-                          ? Icons.arrow_forward_rounded
-                          : Icons.lock_rounded,
-                      color: isAvailable
-                          ? palette.primary
-                          : palette.textSecondary,
-                      size: 19,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  game.title,
-                  style: Theme.of(context).textTheme.titleSmall
-                      ?.copyWith(fontWeight: FontWeight.w800),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  game.description,
-                  style: AppTheme.bodyStyle(context).copyWith(
-                    color: palette.textSecondary.withValues(alpha: 0.9),
-                    fontSize: 12,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(AppTheme.cardRadius),
+          child: Ink(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  palette.primarySoft.withValues(
+                    alpha: isAvailable ? 0.9 : 0.6,
                   ),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
+                  palette.surface,
+                ],
+              ),
+              borderRadius: BorderRadius.circular(AppTheme.cardRadius),
+              border: Border.all(
+                color: isAvailable
+                    ? palette.primary.withValues(alpha: 0.3)
+                    : palette.border,
+              ),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(13),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: palette.surface.withValues(alpha: 0.78),
+                          borderRadius: BorderRadius.circular(13),
+                        ),
+                        child: Icon(
+                          game.icon,
+                          color: palette.primary,
+                          size: 24,
+                        ),
+                      ),
+                      const Spacer(),
+                      Icon(
+                        isAvailable
+                            ? Icons.arrow_forward_rounded
+                            : Icons.lock_rounded,
+                        color: isAvailable
+                            ? palette.primary
+                            : palette.textSecondary,
+                        size: 19,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    game.title,
+                    style: Theme.of(context).textTheme.titleSmall
+                        ?.copyWith(fontWeight: FontWeight.w800),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    isAvailable ? game.description : 'Próximamente',
+                    style: AppTheme.bodyStyle(context).copyWith(
+                      color: palette.textSecondary.withValues(alpha: 0.9),
+                      fontSize: 12,
+                      fontWeight: isAvailable
+                          ? FontWeight.normal
+                          : FontWeight.w700,
+                    ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
             ),
           ),
         ),

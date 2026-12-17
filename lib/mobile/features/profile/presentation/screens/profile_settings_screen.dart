@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '/mobile/core/preferences/app_preferences.dart';
 import '/mobile/core/service_locator.dart';
 import '/mobile/core/theme/app_theme.dart';
 import '/mobile/core/theme/colors.dart';
@@ -23,10 +24,13 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
   StreamSubscription<AuthState>? _authSubscription;
   bool _showEmail = false;
   bool _isSigningOut = false;
+  bool _isUpdatingPhotoPreference = false;
+  late Future<bool> _autoSavePhotos;
 
   @override
   void initState() {
     super.initState();
+    _autoSavePhotos = AppPreferences.shouldAutoSaveIdentificationPhotos();
     _authSubscription = _authService.authStateChanges.listen((_) {
       if (mounted) setState(() => _showEmail = false);
     });
@@ -72,6 +76,31 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
         ),
       );
     }
+  }
+
+  Future<void> _setAutoSavePhotos(bool enabled) async {
+    setState(() => _isUpdatingPhotoPreference = true);
+    try {
+      await AppPreferences.setAutoSaveIdentificationPhotos(enabled);
+      if (mounted) setState(() => _autoSavePhotos = Future.value(enabled));
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('No se pudo guardar la preferencia: $error'),
+          backgroundColor: context.palette.error,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isUpdatingPhotoPreference = false);
+    }
+  }
+
+  void _reloadAutoSavePhotos() {
+    setState(
+      () => _autoSavePhotos =
+          AppPreferences.shouldAutoSaveIdentificationPhotos(),
+    );
   }
 
   void _showAppInfo() {
@@ -147,7 +176,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
           ),
         ),
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
           children: [
             _SettingsSection(
               icon: Icons.person_rounded,
@@ -165,7 +194,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                           setState(() => _showEmail = !_showEmail),
                     ),
             ),
-            const SizedBox(height: 22),
+            const SizedBox(height: 16),
             _SettingsSection(
               icon: Icons.palette_rounded,
               title: 'Personalización',
@@ -177,7 +206,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                 ),
               ),
             ),
-            const SizedBox(height: 22),
+            const SizedBox(height: 16),
             _SettingsSection(
               icon: Icons.shield_rounded,
               title: 'Privacidad y seguridad',
@@ -190,23 +219,62 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                     onTap: _openDeviceSettings,
                   ),
                   const Divider(height: 1),
-                  const _SettingsRow(
-                    icon: Icons.memory_rounded,
-                    title: 'Procesamiento de IA',
-                    subtitle: 'Los modelos se ejecutan localmente con CPU',
+                  FutureBuilder<bool>(
+                    future: _autoSavePhotos,
+                    builder: (context, snapshot) {
+                      final isLoading =
+                          snapshot.connectionState == ConnectionState.waiting;
+                      return ListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 18,
+                          vertical: 4,
+                        ),
+                        leading: Icon(
+                          Icons.save_alt_rounded,
+                          color: context.palette.primary,
+                          size: 25,
+                        ),
+                        title: const Text(
+                          'Guardar fotos automáticamente',
+                          style: TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        subtitle: Text(
+                          snapshot.hasError
+                              ? 'No se pudo cargar la preferencia.'
+                              : 'Guarda cada identificación en tu galería.',
+                          style: AppTheme.bodyStyle(context),
+                        ),
+                        trailing: snapshot.hasError
+                            ? IconButton(
+                                tooltip: 'Reintentar',
+                                onPressed: _reloadAutoSavePhotos,
+                                icon: const Icon(Icons.refresh_rounded),
+                              )
+                            : isLoading || _isUpdatingPhotoPreference
+                            ? const SizedBox(
+                                width: 22,
+                                height: 22,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : Switch(
+                                value: snapshot.data ?? false,
+                                onChanged: snapshot.hasData
+                                    ? _setAutoSavePhotos
+                                    : null,
+                              ),
+                      );
+                    },
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 22),
-            _SettingsSection(
-              icon: Icons.info_rounded,
-              title: 'Información',
-              child: _SettingsRow(
-                icon: Icons.description_rounded,
-                title: 'Acerca de AnimalPedia',
-                subtitle: 'Versión 0.1.0',
-                onTap: _showAppInfo,
+            Align(
+              alignment: Alignment.center,
+              child: TextButton(
+                onPressed: _showAppInfo,
+                child: const Text('Acerca de AnimalPedia'),
               ),
             ),
             if (user != null) ...[

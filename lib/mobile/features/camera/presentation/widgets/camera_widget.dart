@@ -38,6 +38,7 @@ class _CameraWidgetState extends State<CameraWidget>
   bool _isInitializing = false;
   bool _isAppActive = true;
   bool _isDisposed = false;
+  bool _isCameraPermissionBlocked = false;
   bool _restartWhenInitializationFinishes = false;
   bool _isTorchEnabled = false;
   bool _isZoomIndicatorVisible = false;
@@ -96,6 +97,10 @@ class _CameraWidgetState extends State<CameraWidget>
 
   int _cameraGeneration = 0;
 
+  Future<void> _openCameraSettings() async {
+    await openAppSettings();
+  }
+
   Future<void> _disposeCamera() async {
     final controller = _controller;
     _controller = null;
@@ -152,11 +157,16 @@ class _CameraWidgetState extends State<CameraWidget>
         debugPrint('CameraWidget: permiso de cámara denegado');
         setState(() {
           _hasError = true;
-          _errorMessage = 'Permiso de cámara requerido';
+          _isCameraPermissionBlocked =
+              status.isPermanentlyDenied || status.isRestricted;
+          _errorMessage = _isCameraPermissionBlocked
+              ? 'El permiso de cámara está bloqueado. Actívalo en los ajustes de la aplicación para identificar animales.'
+              : 'Permite el acceso a la cámara para tomar una foto e identificar al animal.';
         });
         return;
       }
 
+      _isCameraPermissionBlocked = false;
       final cameras = await availableCameras();
       if (!_isCurrentGeneration(generation)) return;
       if (cameras.isEmpty) {
@@ -528,7 +538,14 @@ class _CameraWidgetState extends State<CameraWidget>
             style: const TextStyle(color: Colors.white),
           ),
           const SizedBox(height: 16),
-          FilledButton(onPressed: _initCamera, child: const Text('Reintentar')),
+          FilledButton(
+            onPressed: _isCameraPermissionBlocked
+                ? _openCameraSettings
+                : _initCamera,
+            child: Text(
+              _isCameraPermissionBlocked ? 'Abrir ajustes' : 'Reintentar',
+            ),
+          ),
         ],
       ),
     ),

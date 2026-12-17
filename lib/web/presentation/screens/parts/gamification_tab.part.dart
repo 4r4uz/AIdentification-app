@@ -728,14 +728,6 @@ class _GamificationTabState extends State<_GamificationTab> {
                                 crossAxisAlignment: WrapCrossAlignment.center,
                                 spacing: 4,
                                 children: [
-                                  Text(
-                                    '+${trivia['points'] ?? 10} pts',
-                                    style: TextStyle(
-                                      color: AppColors.primary,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 12,
-                                    ),
-                                  ),
                                   IconButton(
                                     tooltip: 'Editar pregunta',
                                     onPressed: () => _editTrivia(trivia),

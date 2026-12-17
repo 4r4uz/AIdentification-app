@@ -25,7 +25,7 @@ class GameProgressBadge extends StatelessWidget {
             ? 'Progreso'
             : progress == null
             ? 'Minijuegos'
-            : 'N${progress.currentRank.level} · ${progress.currentRank.name}';
+            : progress.currentRank.name;
 
         return Material(
           color: palette.surface.withValues(alpha: 0.88),
@@ -52,16 +52,6 @@ class GameProgressBadge extends StatelessWidget {
                       fontWeight: FontWeight.w800,
                     ),
                   ),
-                  if (progress != null) ...[
-                    const SizedBox(width: 5),
-                    Text(
-                      '${progress.totalXp} XP',
-                      style: TextStyle(
-                        color: palette.textSecondary,
-                        fontSize: 11,
-                      ),
-                    ),
-                  ],
                 ],
               ),
             ),
@@ -132,7 +122,7 @@ class GameProgressCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      '${progress.totalXp} XP total de minijuegos',
+                      '${progress.totalXp} XP total',
                       style: AppTheme.bodyStyle(context),
                     ),
                   ],
@@ -193,15 +183,16 @@ class GameProgressCard extends StatelessWidget {
                     'aciertos',
               ),
               _ProgressPill(
-                icon: Icons.sports_esports_rounded,
-                label: 'Trivia activa · otros minijuegos próximamente',
+                icon: Icons.nature_people_rounded,
+                label:
+                    'Hoy: ${progress.identificationsToday}/5 avistamientos con XP',
               ),
             ],
           ),
           if (showAllRanks) ...[
             const SizedBox(height: 18),
             Text(
-              'Niveles de Naturalista',
+              'Niveles',
               style: TextStyle(
                 color: palette.textPrimary,
                 fontWeight: FontWeight.w800,
@@ -209,7 +200,7 @@ class GameProgressCard extends StatelessWidget {
             ),
             const SizedBox(height: 9),
             ...GameProgressModel.ranks.map((rank) {
-              final reached = progress.totalXp >= rank.minimumPoints;
+              final reached = progress.totalXp >= rank.minimumXp;
               final current = progress.currentRank.level == rank.level;
               return Padding(
                 padding: const EdgeInsets.symmetric(vertical: 5),
@@ -235,7 +226,7 @@ class GameProgressCard extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      '${rank.minimumPoints} XP',
+                      '${rank.minimumXp} XP',
                       style: TextStyle(
                         color: palette.textSecondary,
                         fontSize: 12,

@@ -33,7 +33,7 @@ class MegaDetectorService {
 
   static const int _animalClassIndex = 0;
 
-  static const double _animalThreshold = 0.1;
+  static const double _animalThreshold = 0.2;
 
   final OnnxRuntime _ort = OnnxRuntime();
 

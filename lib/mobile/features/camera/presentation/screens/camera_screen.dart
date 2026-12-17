@@ -193,6 +193,9 @@ class _CameraScreenState extends ConsumerState<CameraScreen> {
       debugPrint('[DetectionSave] Detección guardada correctamente');
     } catch (error) {
       debugPrint('[DetectionSave] Error guardando detección: $error');
+      if (mounted) {
+        _showError('No se pudo guardar el avistamiento. No se asignó XP.');
+      }
     }
   }
 
@@ -267,12 +270,26 @@ class _CameraScreenState extends ConsumerState<CameraScreen> {
               const SizedBox(height: 16),
               Text(
                 error == null
-                    ? 'Preparando detector...'
-                    : 'No se pudo iniciar MegaDetector.',
+                    ? 'Preparando el identificador'
+                    : 'No se pudo preparar el identificador.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   color: context.palette.cameraForeground,
                   fontSize: 16,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                error == null
+                    ? 'La primera carga puede tardar unos segundos. La cámara se activará cuando esté listo.'
+                    : 'Puedes volver a intentarlo. Si el problema continúa, reinicia o actualiza la aplicación.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: context.palette.cameraForeground.withValues(
+                    alpha: 0.82,
+                  ),
+                  fontSize: 13,
+                  height: 1.4,
                 ),
               ),
               if (error != null) ...[

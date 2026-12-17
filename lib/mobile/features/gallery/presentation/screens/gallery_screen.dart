@@ -9,11 +9,15 @@ import '/mobile/core/theme/colors.dart';
 class GalleryScreen extends StatefulWidget {
   final bool isActive;
   final bool isAuthenticated;
+  final VoidCallback? onLoginRequired;
+  final VoidCallback? onRegisterRequired;
 
   const GalleryScreen({
     super.key,
     this.isActive = true,
     this.isAuthenticated = true,
+    this.onLoginRequired,
+    this.onRegisterRequired,
   });
 
   @override
@@ -23,13 +27,21 @@ class GalleryScreen extends StatefulWidget {
 class _GalleryScreenState extends State<GalleryScreen> {
   final _authService = ServiceLocator.auth;
   final _speciesService = ServiceLocator.species;
+  final TextEditingController _searchController = TextEditingController();
 
   List<SpeciesModel> _species = [];
   Set<int> _discoveredSpeciesIds = <int>{};
+  bool _showDiscoveredOnly = false;
   bool _isLoading = false;
   bool _hasLoaded = false;
   bool _isFetching = false;
   String? _loadError;
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -51,6 +63,7 @@ class _GalleryScreenState extends State<GalleryScreen> {
       if (!widget.isAuthenticated && mounted) {
         setState(() {
           _discoveredSpeciesIds = <int>{};
+          _showDiscoveredOnly = false;
           _loadError = null;
         });
       }
@@ -113,6 +126,109 @@ class _GalleryScreenState extends State<GalleryScreen> {
 
   bool _isSpeciesUnlocked(SpeciesModel species) {
     return _discoveredSpeciesIds.contains(species.id);
+  }
+
+  List<SpeciesModel> get _visibleSpecies {
+    final query = _searchController.text.trim().toLowerCase();
+    return _species.where((species) {
+      if (_showDiscoveredOnly && !_isSpeciesUnlocked(species)) return false;
+      if (query.isEmpty) return true;
+      return species.nameCommon.toLowerCase().contains(query) ||
+          (species.nameScientific?.toLowerCase().contains(query) ?? false);
+    }).toList();
+  }
+
+  Widget _buildCollectionOverview(BuildContext context) {
+    final palette = context.palette;
+    final discoveredCount = _discoveredSpeciesIds.length;
+    final totalCount = _species.length;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (widget.isAuthenticated) ...[
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Especies descubiertas',
+                    style: TextStyle(
+                      color: palette.textPrimary,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                Text(
+                  '$discoveredCount / $totalCount',
+                  style: TextStyle(
+                    color: palette.textSecondary,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: LinearProgressIndicator(
+                value: totalCount == 0
+                    ? 0
+                    : (discoveredCount / totalCount).clamp(0.0, 1.0),
+                minHeight: 6,
+                backgroundColor: palette.surfaceMuted,
+                color: palette.primary,
+              ),
+            ),
+            const SizedBox(height: 14),
+          ],
+          TextField(
+            controller: _searchController,
+            onChanged: (_) => setState(() {}),
+            textInputAction: TextInputAction.search,
+            decoration: InputDecoration(
+              hintText: 'Buscar especie',
+              prefixIcon: const Icon(Icons.search_rounded),
+              suffixIcon: _searchController.text.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: 'Limpiar búsqueda',
+                      onPressed: () {
+                        _searchController.clear();
+                        setState(() {});
+                      },
+                      icon: const Icon(Icons.close_rounded),
+                    ),
+              filled: true,
+              fillColor: palette.surface,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(18),
+                borderSide: BorderSide(color: palette.border),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(18),
+                borderSide: BorderSide(color: palette.border),
+              ),
+            ),
+          ),
+          if (widget.isAuthenticated) ...[
+            const SizedBox(height: 12),
+            SegmentedButton<bool>(
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(value: false, label: Text('Todas')),
+                ButtonSegment(value: true, label: Text('Descubiertas')),
+              ],
+              selected: {_showDiscoveredOnly},
+              onSelectionChanged: (selection) {
+                setState(() => _showDiscoveredOnly = selection.first);
+              },
+            ),
+          ],
+        ],
+      ),
+    );
   }
 
   void _openSpeciesDetails(SpeciesModel species) {
@@ -210,12 +326,13 @@ class _GalleryScreenState extends State<GalleryScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final visibleSpecies = _visibleSpecies;
     return Stack(
       children: [
         Scaffold(
           appBar: AppBar(
             title: const Text('Colección'),
-            backgroundColor: context.palette.primarySoft,
+            backgroundColor: context.palette.background,
           ),
           body: RefreshIndicator(
             onRefresh: _loadSpecies,
@@ -233,67 +350,88 @@ class _GalleryScreenState extends State<GalleryScreen> {
                   stops: const [0, 0.3, 1],
                 ),
               ),
-              child: CustomScrollView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                slivers: [
-                  if (_isLoading)
-                    SliverPadding(
-                      padding: const EdgeInsets.all(16),
-                      sliver: SliverGrid(
-                        gridDelegate:
-                            const SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: 2,
-                              mainAxisExtent: 230,
-                              crossAxisSpacing: 14,
-                              mainAxisSpacing: 16,
-                            ),
-                        delegate: SliverChildBuilderDelegate(
-                          (context, index) => const _SpeciesCardSkeleton(),
-                          childCount: 6,
-                        ),
-                      ),
-                    )
-                  else if (_loadError != null && _species.isEmpty)
-                    SliverFillRemaining(
-                      hasScrollBody: false,
-                      child: EmptyStateWidget(
-                        icon: Icons.cloud_off_outlined,
-                        title: 'No se pudo cargar la galería',
-                        message: _loadError,
-                        buttonText: 'Reintentar',
-                        onButtonPressed: _loadSpecies,
-                      ),
-                    )
-                  else if (_species.isEmpty)
-                    const SliverFillRemaining(
-                      hasScrollBody: false,
-                      child: EmptyStateWidget(
-                        icon: Icons.forest_outlined,
-                        title: 'No se encontraron especies',
-                      ),
-                    )
-                  else
-                    SliverPadding(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                      sliver: SliverGrid(
-                        gridDelegate:
-                            const SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: 2,
-                              mainAxisExtent: 230,
-                              crossAxisSpacing: 14,
-                              mainAxisSpacing: 16,
-                            ),
-                        delegate: SliverChildBuilderDelegate(
-                          (context, index) => _SpeciesCard(
-                            species: _species[index],
-                            isUnlocked: _isSpeciesUnlocked(_species[index]),
-                            onTap: () => _openSpeciesDetails(_species[index]),
-                          ),
-                          childCount: _species.length,
-                        ),
-                      ),
+              child: SafeArea(
+                child: CustomScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  slivers: [
+                    SliverToBoxAdapter(
+                      child: _buildCollectionOverview(context),
                     ),
-                ],
+                    if (_isLoading)
+                      SliverPadding(
+                        padding: const EdgeInsets.all(16),
+                        sliver: SliverGrid(
+                          gridDelegate:
+                              const SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: 2,
+                                mainAxisExtent: 230,
+                                crossAxisSpacing: 14,
+                                mainAxisSpacing: 16,
+                              ),
+                          delegate: SliverChildBuilderDelegate(
+                            (context, index) => const _SpeciesCardSkeleton(),
+                            childCount: 6,
+                          ),
+                        ),
+                      )
+                    else if (_loadError != null && _species.isEmpty)
+                      SliverFillRemaining(
+                        hasScrollBody: false,
+                        child: EmptyStateWidget(
+                          icon: Icons.cloud_off_outlined,
+                          title: 'No se pudo cargar la galería',
+                          message: _loadError,
+                          buttonText: 'Reintentar',
+                          onButtonPressed: _loadSpecies,
+                        ),
+                      )
+                    else if (_species.isEmpty)
+                      const SliverFillRemaining(
+                        hasScrollBody: false,
+                        child: EmptyStateWidget(
+                          icon: Icons.forest_outlined,
+                          title: 'No se encontraron especies',
+                        ),
+                      )
+                    else if (visibleSpecies.isEmpty)
+                      SliverFillRemaining(
+                        hasScrollBody: false,
+                        child: EmptyStateWidget(
+                          icon: Icons.search_off_rounded,
+                          title: _showDiscoveredOnly
+                              ? 'Aún no has descubierto especies'
+                              : 'No se encontraron especies',
+                          message: _showDiscoveredOnly
+                              ? 'Tus identificaciones guardadas aparecerán aquí.'
+                              : 'Prueba con otro nombre.',
+                        ),
+                      )
+                    else
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                        sliver: SliverGrid(
+                          gridDelegate:
+                              const SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: 2,
+                                mainAxisExtent: 230,
+                                crossAxisSpacing: 14,
+                                mainAxisSpacing: 16,
+                              ),
+                          delegate: SliverChildBuilderDelegate(
+                            (context, index) => _SpeciesCard(
+                              species: visibleSpecies[index],
+                              isUnlocked: _isSpeciesUnlocked(
+                                visibleSpecies[index],
+                              ),
+                              onTap: () =>
+                                  _openSpeciesDetails(visibleSpecies[index]),
+                            ),
+                            childCount: visibleSpecies.length,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -331,6 +469,30 @@ class _GalleryScreenState extends State<GalleryScreen> {
                 'Inicia sesión para desbloquear tu colección y guardar tus hallazgos.',
                 textAlign: TextAlign.center,
                 style: AppTheme.bodyStyle(context),
+              ),
+              const SizedBox(height: 20),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: widget.onLoginRequired,
+                  icon: const Icon(Icons.login_rounded),
+                  label: const Text('Iniciar sesión'),
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextButton.icon(
+                onPressed: widget.onRegisterRequired,
+                icon: const Icon(Icons.person_add_alt_1_rounded),
+                label: const Text('Crear cuenta'),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'La identificación con cámara está disponible sin iniciar sesión.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: context.palette.textSecondary,
+                  fontSize: 12,
+                ),
               ),
             ],
           ),
@@ -423,103 +585,117 @@ class _SpeciesCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.palette;
 
-    return Material(
-      color: isUnlocked ? palette.surface : palette.primarySoft,
-      elevation: 2,
-      shadowColor: palette.textPrimary.withValues(alpha: 0.08),
-      borderRadius: BorderRadius.circular(24),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(24),
-        child: Container(
-          clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: palette.border),
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: 0.0, end: 1.0),
+      duration: const Duration(milliseconds: 500),
+      curve: Curves.easeOutCubic,
+      builder: (context, value, child) {
+        return Opacity(
+          opacity: value,
+          child: Transform.scale(
+            scale: 0.92 + (0.08 * value),
+            child: child,
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
-                child: Container(
-                  height: 134,
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(2),
-                  decoration: BoxDecoration(
-                    color: palette.primary.withValues(alpha: 0.6),
-                    borderRadius: BorderRadius.circular(18),
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(16),
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        _SpeciesImage(
-                          species: species,
-                          width: double.infinity,
-                          height: 130,
-                          borderRadius: 0,
-                          silhouette: !isUnlocked,
-                        ),
-                        if (isUnlocked)
-                          Positioned(
-                            top: 10,
-                            right: 10,
-                            child: Container(
-                              width: 30,
-                              height: 30,
-                              decoration: BoxDecoration(
-                                color: palette.surface.withValues(alpha: 0.92),
-                                shape: BoxShape.circle,
-                              ),
-                              child: Icon(
-                                Icons.eco_rounded,
-                                color: palette.primary,
-                                size: 17,
+        );
+      },
+      child: Material(
+        color: isUnlocked ? palette.surface : palette.primarySoft,
+        elevation: 2,
+        shadowColor: palette.textPrimary.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(24),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(24),
+          child: Container(
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: palette.border),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+                  child: Container(
+                    height: 134,
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(2),
+                    decoration: BoxDecoration(
+                      color: palette.primary.withValues(alpha: 0.6),
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(16),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          _SpeciesImage(
+                            species: species,
+                            width: double.infinity,
+                            height: 130,
+                            borderRadius: 0,
+                            silhouette: !isUnlocked,
+                          ),
+                          if (isUnlocked)
+                            Positioned(
+                              top: 10,
+                              right: 10,
+                              child: Container(
+                                width: 30,
+                                height: 30,
+                                decoration: BoxDecoration(
+                                  color: palette.surface.withValues(alpha: 0.92),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: Icon(
+                                  Icons.eco_rounded,
+                                  color: palette.primary,
+                                  size: 17,
+                                ),
                               ),
                             ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 9, 12, 10),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          species.nameCommon,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: palette.textPrimary,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            height: 1.15,
                           ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          species.nameScientific ??
+                              'Especie sin nombre científico',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: palette.textSecondary,
+                            fontSize: 11,
+                            fontStyle: FontStyle.italic,
+                          ),
+                        ),
                       ],
                     ),
                   ),
                 ),
-              ),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 9, 12, 10),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        species.nameCommon,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: palette.textPrimary,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w800,
-                          height: 1.15,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        species.nameScientific ??
-                            'Especie sin nombre científico',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: palette.textSecondary,
-                          fontSize: 11,
-                          fontStyle: FontStyle.italic,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
