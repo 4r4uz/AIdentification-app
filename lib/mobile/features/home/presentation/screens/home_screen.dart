@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -73,7 +74,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _onDetectionSaved() {
     if (!mounted || _authService.currentUser == null) return;
-    setState(() => _gameProgressFuture = _loadGameProgress());
+    setState(() {
+      _gameProgressFuture = _loadGameProgress();
+    });
   }
 
   Future<void> _loadProfileImage() async {
@@ -119,7 +122,9 @@ class _HomeScreenState extends State<HomeScreen> {
       MaterialPageRoute(builder: (_) => const TriviaScreen()),
     );
     if (mounted) {
-      setState(() => _gameProgressFuture = _loadGameProgress());
+      setState(() {
+        _gameProgressFuture = _loadGameProgress();
+      });
     }
   }
 
@@ -135,7 +140,9 @@ class _HomeScreenState extends State<HomeScreen> {
       MaterialPageRoute<void>(builder: (_) => const GameProgressScreen()),
     );
     if (mounted) {
-      setState(() => _gameProgressFuture = _loadGameProgress());
+      setState(() {
+        _gameProgressFuture = _loadGameProgress();
+      });
     }
   }
 
@@ -225,119 +232,66 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
-class _IdentifyActionCard extends StatefulWidget {
+class _IdentifyActionCard extends StatelessWidget {
   final VoidCallback? onTap;
 
   const _IdentifyActionCard({required this.onTap});
 
   @override
-  State<_IdentifyActionCard> createState() => _IdentifyActionCardState();
-}
-
-class _IdentifyActionCardState extends State<_IdentifyActionCard>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _auraController;
-  late final Animation<double> _auraAnimation;
-
-  @override
-  void initState() {
-    super.initState();
-    _auraController = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 3),
-    )..repeat(reverse: true);
-    _auraAnimation = Tween<double>(begin: 0.85, end: 1.15).animate(
-      CurvedAnimation(parent: _auraController, curve: Curves.easeInOut),
-    );
-  }
-
-  @override
-  void dispose() {
-    _auraController.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     final palette = context.palette;
 
-    return AnimatedBuilder(
-      animation: _auraAnimation,
-      builder: (context, child) {
-        return Stack(
-          alignment: Alignment.center,
-          children: [
-            // Aura pululante detrás del botón.
-            Container(
-              width: 90 * _auraAnimation.value,
-              height: 90 * _auraAnimation.value,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: [
-                    palette.primary.withValues(
-                      alpha: 0.35 * (1 - _auraAnimation.value).clamp(0.0, 1.0),
+    return Material(
+      color: palette.primary,
+      borderRadius: BorderRadius.circular(24),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(24),
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: Row(
+            children: [
+              Container(
+                width: 52,
+                height: 52,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                child: const Icon(
+                  Icons.center_focus_strong_rounded,
+                  color: Colors.white,
+                  size: 28,
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Identifica un animal',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
-                    palette.primary.withValues(alpha: 0.0),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Toma una foto para identificar fauna. Sin cuenta.',
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.88),
+                        fontSize: 13,
+                        height: 1.3,
+                      ),
+                    ),
                   ],
                 ),
               ),
-            ),
-          ],
-        );
-      },
-      child: Material(
-        color: palette.primary,
-        borderRadius: BorderRadius.circular(24),
-        child: InkWell(
-          onTap: widget.onTap,
-          borderRadius: BorderRadius.circular(24),
-          child: Padding(
-            padding: const EdgeInsets.all(18),
-            child: Row(
-              children: [
-                Container(
-                  width: 52,
-                  height: 52,
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.16),
-                    borderRadius: BorderRadius.circular(18),
-                  ),
-                  child: const Icon(
-                    Icons.center_focus_strong_rounded,
-                    color: Colors.white,
-                    size: 28,
-                  ),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Identifica un animal',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 17,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Toma una foto para identificar fauna. Sin cuenta.',
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.88),
-                          fontSize: 13,
-                          height: 1.3,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                const Icon(Icons.arrow_forward_rounded, color: Colors.white),
-              ],
-            ),
+              const SizedBox(width: 8),
+              const Icon(Icons.arrow_forward_rounded, color: Colors.white),
+            ],
           ),
         ),
       ),
@@ -535,6 +489,7 @@ class _FactsCarouselState extends State<_FactsCarousel>
   final PageController _pageController = PageController(
     initialPage: _initialPage,
   );
+  late final AnimationController _gradientController;
   Timer? _rotationTimer;
   List<SpeciesFactModel> _facts = [];
   final List<int> _recentFactIds = [];
@@ -545,6 +500,11 @@ class _FactsCarouselState extends State<_FactsCarousel>
   @override
   void initState() {
     super.initState();
+    // Sin reverse: el ángulo da una vuelta completa y el ciclo no tiene corte.
+    _gradientController = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 8),
+    )..repeat();
     _loadFacts();
     _rotationTimer = Timer.periodic(const Duration(seconds: 7), (_) {
       if (!_pageController.hasClients) return;
@@ -607,6 +567,7 @@ class _FactsCarouselState extends State<_FactsCarousel>
   void dispose() {
     _rotationTimer?.cancel();
     _pageController.dispose();
+    _gradientController.dispose();
     super.dispose();
   }
 
@@ -653,151 +614,157 @@ class _FactsCarouselState extends State<_FactsCarousel>
       );
     }
 
-    return Column(
-      children: [
-        SizedBox(
-          height: 280,
-          child: PageView.builder(
-            controller: _pageController,
-            itemBuilder: (context, index) {
-              final fact = _factForPage(index);
-              return Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 2),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(28),
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [
-                          palette.primarySoft,
-                          Color.lerp(
+    return SizedBox(
+      height: 280,
+      child: PageView.builder(
+        controller: _pageController,
+        itemBuilder: (context, index) {
+          final fact = _factForPage(index);
+          return Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(28),
+              child: RepaintBoundary(
+                child: AnimatedBuilder(
+                  animation: _gradientController,
+                  builder: (context, child) {
+                    final angle = _gradientController.value * 2 * math.pi;
+                    final begin = Alignment(math.cos(angle), math.sin(angle));
+                    return DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: begin,
+                          end: -begin,
+                          colors: [
                             palette.primarySoft,
-                            palette.surface,
-                            0.35,
-                          )!,
-                          palette.surfaceMuted,
-                        ],
-                        stops: const [0, 0.52, 1],
+                            Color.lerp(
+                              palette.primarySoft,
+                              palette.primary,
+                              0.22,
+                            )!,
+                            palette.surfaceMuted,
+                          ],
+                          stops: const [0, 0.5, 1],
+                        ),
+                        borderRadius: BorderRadius.circular(28),
+                        border: Border.all(
+                          color: palette.primary.withValues(alpha: 0.22),
+                        ),
                       ),
-                      border: Border.all(
-                        color: palette.primary.withValues(alpha: 0.22),
+                      child: child,
+                    );
+                  },
+                  // El contenido va en child para no reconstruirlo cada frame.
+                  child: Stack(
+                    children: [
+                      Positioned(
+                        top: -68,
+                        right: -42,
+                        child: _GradientDecoration(
+                          size: 250,
+                          color: palette.primary.withValues(alpha: 0.2),
+                        ),
                       ),
-                    ),
-                    child: Stack(
-                      children: [
-                        Positioned(
-                          top: -68,
-                          right: -42,
-                          child: _GradientDecoration(
-                            size: 250,
-                            color: palette.primary.withValues(alpha: 0.2),
-                          ),
+                      Positioned(
+                        bottom: -105,
+                        left: -52,
+                        child: _GradientDecoration(
+                          size: 270,
+                          color: palette.primary.withValues(alpha: 0.16),
                         ),
-                        Positioned(
-                          bottom: -105,
-                          left: -52,
-                          child: _GradientDecoration(
-                            size: 270,
-                            color: palette.primary.withValues(alpha: 0.16),
-                          ),
+                      ),
+                      Positioned(
+                        top: 62,
+                        left: 120,
+                        child: _GradientDecoration(
+                          size: 185,
+                          color: palette.primary.withValues(alpha: 0.1),
                         ),
-                        Positioned(
-                          top: 62,
-                          left: 120,
-                          child: _GradientDecoration(
-                            size: 185,
-                            color: palette.primary.withValues(alpha: 0.1),
-                          ),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.all(22),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 8,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: palette.surface.withValues(
-                                    alpha: 0.72,
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.all(22),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 8,
+                              ),
+                              decoration: BoxDecoration(
+                                color: palette.surface.withValues(alpha: 0.72),
+                                borderRadius: BorderRadius.circular(22),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.lightbulb_rounded,
+                                    color: palette.primary,
+                                    size: 18,
                                   ),
-                                  borderRadius: BorderRadius.circular(22),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      Icons.lightbulb_rounded,
+                                  const SizedBox(width: 7),
+                                  Text(
+                                    'DATO CURIOSO',
+                                    style: TextStyle(
                                       color: palette.primary,
-                                      size: 18,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w800,
+                                      letterSpacing: 0.8,
                                     ),
-                                    const SizedBox(width: 7),
-                                    Text(
-                                      'DATO CURIOSO',
-                                      style: TextStyle(
-                                        color: palette.primary,
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w800,
-                                        letterSpacing: 0.8,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const Spacer(),
-                              Text(
-                                fact.speciesName ?? 'Fauna silvestre',
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: palette.textPrimary,
-                                  fontSize: 25,
-                                  height: 1.1,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                              if (fact.scientificName != null &&
-                                  fact.scientificName!.trim().isNotEmpty) ...[
-                                const SizedBox(height: 4),
-                                Text(
-                                  fact.scientificName!,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: palette.textSecondary,
-                                    fontSize: 13,
-                                    fontStyle: FontStyle.italic,
                                   ),
-                                ),
-                              ],
-                              const SizedBox(height: 12),
+                                ],
+                              ),
+                            ),
+                            const Spacer(),
+                            Text(
+                              fact.speciesName ?? 'Fauna silvestre',
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: palette.textPrimary,
+                                fontSize: 25,
+                                height: 1.1,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            if (fact.scientificName != null &&
+                                fact.scientificName!.trim().isNotEmpty) ...[
+                              const SizedBox(height: 4),
                               Text(
-                                fact.fact,
-                                maxLines: 4,
+                                fact.scientificName!,
+                                maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  color: palette.textPrimary,
-                                  fontSize: 15,
-                                  height: 1.4,
+                                  color: palette.textSecondary,
+                                  fontSize: 13,
+                                  fontStyle: FontStyle.italic,
                                 ),
                               ),
-                              const Spacer(),
                             ],
-                          ),
+                            const SizedBox(height: 12),
+                            Text(
+                              fact.fact,
+                              maxLines: 4,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: palette.textPrimary,
+                                fontSize: 15,
+                                height: 1.4,
+                              ),
+                            ),
+                            const Spacer(),
+                          ],
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
-              );
-            },
-          ),
-        ),
-      ],
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 }
@@ -849,19 +816,6 @@ class _FactsMessage extends StatelessWidget {
   }
 }
 
-// ignore: unused_element
-class _MiniGame {
-  final String title;
-  final String description;
-  final IconData icon;
-
-  const _MiniGame({
-    required this.title,
-    required this.description,
-    required this.icon,
-  });
-}
-
 class _ExploreGame {
   final String title;
   final String description;
@@ -881,7 +835,7 @@ class _ExploreGridSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final games = [
+    const games = [
       _ExploreGame(
         title: 'Trivia',
         description: 'Pon a prueba lo que sabes.',
@@ -905,15 +859,15 @@ class _ExploreGridSection extends StatelessWidget {
     ];
 
     final double screenWidth = MediaQuery.of(context).size.width;
-    final double cellWidth = (screenWidth - 40 - 12) / 2;
+    final double cellWidth = (screenWidth - 40 - 14) / 2;
     final double gridHeight = 2 * (cellWidth / 1.25) + 14;
 
     return SizedBox(
       height: gridHeight,
       child: GridView.builder(
-        shrinkWrap: true,
+        padding: EdgeInsets.zero,
         physics: const NeverScrollableScrollPhysics(),
-        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: 2,
           crossAxisSpacing: 14,
           mainAxisSpacing: 14,
@@ -949,96 +903,79 @@ class _ExploreGameCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.palette;
 
-    return TweenAnimationBuilder<double>(
-      tween: Tween<double>(begin: 0.0, end: 1.0),
-      duration: const Duration(milliseconds: 600),
-      curve: Curves.easeOutCubic,
-      builder: (context, value, child) {
-        return Opacity(
-          opacity: value,
-          child: Transform.scale(scale: 0.94 + (0.06 * value), child: child),
-        );
-      },
-      child: Material(
-        color: isAvailable ? palette.primarySoft : palette.surface,
+    return Material(
+      color: isAvailable ? palette.primarySoft : palette.surface,
+      borderRadius: BorderRadius.circular(AppTheme.cardRadius),
+      child: InkWell(
+        onTap: onTap,
         borderRadius: BorderRadius.circular(AppTheme.cardRadius),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(AppTheme.cardRadius),
-          child: Ink(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  palette.primarySoft.withValues(
-                    alpha: isAvailable ? 0.9 : 0.6,
-                  ),
-                  palette.surface,
-                ],
-              ),
-              borderRadius: BorderRadius.circular(AppTheme.cardRadius),
-              border: Border.all(
-                color: isAvailable
-                    ? palette.primary.withValues(alpha: 0.3)
-                    : palette.border,
-              ),
+        child: Ink(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                palette.primarySoft.withValues(alpha: isAvailable ? 0.9 : 0.6),
+                palette.surface,
+              ],
             ),
-            child: Padding(
-              padding: const EdgeInsets.all(13),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: palette.surface.withValues(alpha: 0.78),
-                          borderRadius: BorderRadius.circular(13),
-                        ),
-                        child: Icon(
-                          game.icon,
-                          color: palette.primary,
-                          size: 24,
-                        ),
+            borderRadius: BorderRadius.circular(AppTheme.cardRadius),
+            border: Border.all(
+              color: isAvailable
+                  ? palette.primary.withValues(alpha: 0.3)
+                  : palette.border,
+            ),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(13),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: palette.surface.withValues(alpha: 0.78),
+                        borderRadius: BorderRadius.circular(13),
                       ),
-                      const Spacer(),
-                      Icon(
-                        isAvailable
-                            ? Icons.arrow_forward_rounded
-                            : Icons.lock_rounded,
-                        color: isAvailable
-                            ? palette.primary
-                            : palette.textSecondary,
-                        size: 19,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    game.title,
-                    style: Theme.of(context).textTheme.titleSmall
-                        ?.copyWith(fontWeight: FontWeight.w800),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    isAvailable ? game.description : 'Próximamente',
-                    style: AppTheme.bodyStyle(context).copyWith(
-                      color: palette.textSecondary.withValues(alpha: 0.9),
-                      fontSize: 12,
-                      fontWeight: isAvailable
-                          ? FontWeight.normal
-                          : FontWeight.w700,
+                      child: Icon(game.icon, color: palette.primary, size: 24),
                     ),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
+                    const Spacer(),
+                    Icon(
+                      isAvailable
+                          ? Icons.arrow_forward_rounded
+                          : Icons.lock_rounded,
+                      color: isAvailable
+                          ? palette.primary
+                          : palette.textSecondary,
+                      size: 19,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  game.title,
+                  style: Theme.of(context).textTheme.titleSmall
+                      ?.copyWith(fontWeight: FontWeight.w800),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  isAvailable ? game.description : 'Próximamente',
+                  style: AppTheme.bodyStyle(context).copyWith(
+                    color: palette.textSecondary.withValues(alpha: 0.9),
+                    fontSize: 12,
+                    fontWeight: isAvailable
+                        ? FontWeight.normal
+                        : FontWeight.w700,
                   ),
-                ],
-              ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
             ),
           ),
         ),

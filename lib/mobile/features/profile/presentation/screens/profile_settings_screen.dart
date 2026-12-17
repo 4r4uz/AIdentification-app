@@ -71,7 +71,9 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
     if (!opened && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: const Text('No se pudieron abrir los ajustes del dispositivo.'),
+          content: const Text(
+            'No se pudieron abrir los ajustes del dispositivo.',
+          ),
           backgroundColor: context.palette.error,
         ),
       );
@@ -82,7 +84,11 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
     setState(() => _isUpdatingPhotoPreference = true);
     try {
       await AppPreferences.setAutoSaveIdentificationPhotos(enabled);
-      if (mounted) setState(() => _autoSavePhotos = Future.value(enabled));
+      if (mounted) {
+        setState(() {
+          _autoSavePhotos = Future.value(enabled);
+        });
+      }
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -97,10 +103,9 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
   }
 
   void _reloadAutoSavePhotos() {
-    setState(
-      () => _autoSavePhotos =
-          AppPreferences.shouldAutoSaveIdentificationPhotos(),
-    );
+    setState(() {
+      _autoSavePhotos = AppPreferences.shouldAutoSaveIdentificationPhotos();
+    });
   }
 
   void _showAppInfo() {
@@ -358,7 +363,13 @@ class _SettingsSection extends StatelessWidget {
               ),
             ],
           ),
-          child: child,
+          // Material propio para que los ListTile dibujen sobre el fondo.
+          child: Material(
+            type: MaterialType.transparency,
+            borderRadius: BorderRadius.circular(24),
+            clipBehavior: Clip.antiAlias,
+            child: child,
+          ),
         ),
       ],
     );
@@ -528,7 +539,10 @@ class _ThemePreference extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 4),
-          Text('Claro, oscuro o según el dispositivo', style: AppTheme.bodyStyle(context)),
+          Text(
+            'Claro, oscuro o según el dispositivo',
+            style: AppTheme.bodyStyle(context),
+          ),
           const SizedBox(height: 14),
           SizedBox(
             width: double.infinity,
@@ -552,8 +566,7 @@ class _ThemePreference extends StatelessWidget {
                 ),
               ],
               selected: {selectedMode},
-              onSelectionChanged: (selection) =>
-                  onChanged(selection.first),
+              onSelectionChanged: (selection) => onChanged(selection.first),
             ),
           ),
         ],
