@@ -20,6 +20,7 @@ class AnimalPediaApp extends StatelessWidget {
           theme: AppTheme.light(option),
           darkTheme: AppTheme.dark(option),
           themeMode: themeMode,
+          themeAnimationDuration: Duration.zero,
           home: const BottomNavigation(),
         ),
       ),

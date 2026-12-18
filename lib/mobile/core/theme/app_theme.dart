@@ -9,11 +9,17 @@ class AppTheme {
   static const EdgeInsets defaultPadding = EdgeInsets.all(20);
   static const EdgeInsets cardPadding = EdgeInsets.all(18);
 
-  static ThemeData light(AppPaletteOption option) =>
-      _buildTheme(option.light, Brightness.light);
+  static final Map<String, ThemeData> _themeCache = {};
 
-  static ThemeData dark(AppPaletteOption option) =>
-      _buildTheme(option.dark, Brightness.dark);
+  static ThemeData light(AppPaletteOption option) => _themeCache.putIfAbsent(
+    '${option.id}-light',
+    () => _buildTheme(option.light, Brightness.light),
+  );
+
+  static ThemeData dark(AppPaletteOption option) => _themeCache.putIfAbsent(
+    '${option.id}-dark',
+    () => _buildTheme(option.dark, Brightness.dark),
+  );
 
   static ThemeData _buildTheme(AppPalette palette, Brightness brightness) {
     final colorScheme =

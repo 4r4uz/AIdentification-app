@@ -9,8 +9,9 @@ class ThemeController {
   static const _preferenceKey = 'app_theme_mode';
   static const _paletteKey = 'app_palette';
   static final ValueNotifier<ThemeMode> mode = ValueNotifier(ThemeMode.light);
-  static final ValueNotifier<AppPaletteOption> palette =
-      ValueNotifier(AppPaletteOption.atacama);
+  static final ValueNotifier<AppPaletteOption> palette = ValueNotifier(
+    AppPaletteOption.atacama,
+  );
 
   static Future<void> load() async {
     final preferences = await SharedPreferences.getInstance();
@@ -23,6 +24,7 @@ class ThemeController {
   }
 
   static Future<void> setMode(ThemeMode themeMode) async {
+    mode.value = themeMode;
     final preferences = await SharedPreferences.getInstance();
     final storedValue = switch (themeMode) {
       ThemeMode.system => 'system',
@@ -31,13 +33,12 @@ class ThemeController {
     };
     final saved = await preferences.setString(_preferenceKey, storedValue);
     if (!saved) throw StateError('No se pudo guardar el tema seleccionado');
-    mode.value = themeMode;
   }
 
   static Future<void> setPalette(AppPaletteOption option) async {
+    palette.value = option;
     final preferences = await SharedPreferences.getInstance();
     final saved = await preferences.setString(_paletteKey, option.id);
     if (!saved) throw StateError('No se pudo guardar la paleta seleccionada');
-    palette.value = option;
   }
 }

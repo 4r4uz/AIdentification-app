@@ -47,6 +47,9 @@ class CameraAiController extends Notifier<CameraAiState> {
   Future<void> activate() async {
     if (_isClosed) return;
     _isActive = true;
+    
+    await Future<void>.microtask(() {});
+    if (!_isActive || _isClosed) return;
 
     final disposal = _disposal;
     if (disposal != null) {
