@@ -713,7 +713,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
 
                 try {
                   if (newImageBytes != null) {
-                    payload['image-url'] = await _adminService
+                    payload['image_url'] = await _adminService
                         .uploadSpeciesImage(newImageBytes!, newImageExt);
                   }
                   if (isEditing) {
