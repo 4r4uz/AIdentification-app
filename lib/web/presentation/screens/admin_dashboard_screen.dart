@@ -1,4 +1,7 @@
 import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:image_picker/image_picker.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -571,6 +574,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       text: existingSpecies?['image_url']?.toString() ?? '',
     );
 
+    Uint8List? newImageBytes;
+    String newImageExt = 'jpg';
+    String? newImageName;
+
     final saved = await showDialog<bool>(
       context: context,
       builder: (context) => StatefulBuilder(
@@ -610,10 +617,52 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     hint: 'Ej: Bosques andino-patagónicos',
                   ),
                   const SizedBox(height: 12),
-                  _AdminTextField(
-                    controller: imageCtrl,
-                    label: 'URL de imagen de referencia',
-                    hint: 'https://...',
+                  Row(
+                    children: [
+                      if (newImageBytes != null)
+                        Image.memory(
+                          newImageBytes!,
+                          width: 56,
+                          height: 56,
+                          fit: BoxFit.cover,
+                        )
+                      else if (imageCtrl.text.isNotEmpty)
+                        Image.network(
+                          imageCtrl.text,
+                          width: 56,
+                          height: 56,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) =>
+                              const SizedBox(width: 56, height: 56),
+                        ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () async {
+                            final picked = await ImagePicker().pickImage(
+                              source: ImageSource.gallery,
+                            );
+                            if (picked == null) return;
+                            final bytes = await picked.readAsBytes();
+                            final dot = picked.name.lastIndexOf('.');
+                            setModalState(() {
+                              newImageBytes = bytes;
+                              newImageName = picked.name;
+                              newImageExt = dot >= 0
+                                  ? picked.name.substring(dot + 1)
+                                  : 'jpg';
+                            });
+                          },
+                          icon: const Icon(Icons.upload_rounded),
+                          label: Text(
+                            newImageName ??
+                                (imageCtrl.text.isEmpty
+                                    ? 'Subir imagen de referencia'
+                                    : 'Cambiar imagen'),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 12),
                   _AdminTextField(
@@ -663,6 +712,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 };
 
                 try {
+                  if (newImageBytes != null) {
+                    payload['image-url'] = await _adminService
+                        .uploadSpeciesImage(newImageBytes!, newImageExt);
+                  }
                   if (isEditing) {
                     await _adminService.updateSpecies(
                       existingSpecies['id'] as int,

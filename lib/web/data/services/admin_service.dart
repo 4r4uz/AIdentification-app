@@ -507,6 +507,32 @@ class AdminService {
     }
   }
 
+  Future<String> uploadSpeciesImage(Uint8List bytes, String extension) async {
+    const types = {
+      'jpg': 'image/jpeg',
+      'jpeg': 'image/jpeg',
+      'png': 'image/png',
+      'webp': 'image/webp',
+    };
+    final contentType = types[extension.toLowerCase()];
+    if (contentType == null) {
+      throw Exception('Formato no permitido. Usa JPG, PNG o WebP');
+    }
+    if (bytes.lengthInBytes > 5 * 1024 * 1024) {
+      throw Exception('La imagen supera los 5MB.');
+    }
+    final path =
+        'species/${DateTime.now().millisecondsSinceEpoch}.${extension.toLowerCase()}';
+    await _client.storage
+        .from('species-images')
+        .uploadBinary(
+          path,
+          bytes,
+          fileOptions: FileOptions(contentType: contentType),
+        );
+    return _client.storage.from('species-images').getPublicUrl(path);
+  }
+
   Future<void> deleteSpecies(int id) async {
     try {
       await _client.from('species').delete().eq('id', id);

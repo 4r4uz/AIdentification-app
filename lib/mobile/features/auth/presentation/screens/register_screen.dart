@@ -40,9 +40,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       final user = await _authService.signUp(
         email: _emailController.text.trim(),
         password: _passwordController.text,
-        username: _usernameController.text.trim().isNotEmpty
-            ? _usernameController.text.trim()
-            : null,
+        username: _usernameController.text.trim()
       );
 
       if (user != null && mounted) {
@@ -126,8 +124,15 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         children: [
                           AuthTextField(
                             controller: _usernameController,
-                            label: 'Nombre de usuario (opcional)',
+                            label: 'Nombre de usuario',
                             prefixIcon: Icons.person_outline_rounded,
+                            validator: (value) {
+                              final username = value?.trim() ?? '';
+                              if (username.isEmpty) return 'Ingresa un nombre de usuario';
+                              if (username.length < 3) return 'Debe contener al menos 3 caracteres';
+                              if (username.length > 20) return 'Máximo 20 caracteres';
+                              return null;
+                            },
                           ),
                           const SizedBox(height: 14),
                           AuthTextField(

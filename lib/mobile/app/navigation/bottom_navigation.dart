@@ -68,12 +68,14 @@ class _BottomNavigationState extends State<BottomNavigation> {
         ? CameraScreen(isActive: _currentIndex == 1)
         : const SizedBox.shrink(),
     SightingsMapScreen(
+      key: ValueKey(_authService.currentUser?.id),
       isActive: _currentIndex == 2,
       isAuthenticated: _isAuthenticated,
       onLoginRequired: _openLogin,
       onRegisterRequired: _openRegister,
     ),
     GalleryScreen(
+      key: ValueKey(_authService.currentUser?.id),
       isActive: _currentIndex == 3 && _isAuthenticated,
       isAuthenticated: _isAuthenticated,
       onLoginRequired: _openLogin,
