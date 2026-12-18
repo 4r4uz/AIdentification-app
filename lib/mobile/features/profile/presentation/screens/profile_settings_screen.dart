@@ -11,6 +11,7 @@ import '/mobile/core/theme/colors.dart';
 import '/mobile/core/theme/theme_controller.dart';
 import '/mobile/features/auth/presentation/screens/login_screen.dart';
 import '/mobile/features/auth/presentation/screens/register_screen.dart';
+import '/mobile/core/theme/palettes.dart';
 
 class ProfileSettingsScreen extends StatefulWidget {
   const ProfileSettingsScreen({super.key});
@@ -43,9 +44,8 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
   }
 
   Future<void> _openAuthScreen(Widget screen) async {
-    final result = await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(builder: (_) => screen),
-    );
+    final result = await Navigator.of(context)
+        .push<bool>(MaterialPageRoute<bool>(builder: (_) => screen));
 
     if (result == true && mounted) {
       Navigator.of(context).pop(true);
@@ -60,6 +60,20 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('No se pudo guardar el tema: $error'),
+          backgroundColor: context.palette.error,
+        ),
+      );
+    }
+  }
+
+  Future<void> _changePalette(AppPaletteOption option) async {
+    try {
+      await ThemeController.setPalette(option);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('No se pudo guardar la paleta: $error'),
           backgroundColor: context.palette.error,
         ),
       );
@@ -189,8 +203,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
               child: user == null
                   ? _GuestAccount(
                       onLogin: () => _openAuthScreen(const LoginScreen()),
-                      onRegister: () =>
-                          _openAuthScreen(const RegisterScreen()),
+                      onRegister: () => _openAuthScreen(const RegisterScreen()),
                     )
                   : _AccountCard(
                       user: user,
@@ -203,12 +216,23 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
             _SettingsSection(
               icon: Icons.palette_rounded,
               title: 'Personalización',
-              child: ValueListenableBuilder<ThemeMode>(
-                valueListenable: ThemeController.mode,
-                builder: (context, themeMode, _) => _ThemePreference(
-                  selectedMode: themeMode,
-                  onChanged: _changeTheme,
-                ),
+              child: Column(
+                children: [
+                  ValueListenableBuilder<ThemeMode>(
+                    valueListenable: ThemeController.mode,
+                    builder: (context, themeMode, _) => _ThemePreference(
+                      selectedMode: themeMode,
+                      onChanged: _changeTheme,
+                    ),
+                  ),
+                  ValueListenableBuilder<AppPaletteOption>(
+                    valueListenable: ThemeController.palette,
+                    builder: (context, option, _) => _PalettePicker(
+                      selected: option,
+                      onChanged: _changePalette,
+                    ),
+                  ),
+                ],
               ),
             ),
             const SizedBox(height: 16),
@@ -342,9 +366,8 @@ class _SettingsSection extends StatelessWidget {
               const SizedBox(width: 9),
               Text(
                 title,
-                style: AppTheme.headingStyle(
-                  context,
-                ).copyWith(fontWeight: FontWeight.w800),
+                style: AppTheme.headingStyle(context)
+                    .copyWith(fontWeight: FontWeight.w800),
               ),
             ],
           ),
@@ -518,10 +541,7 @@ class _ThemePreference extends StatelessWidget {
   final ThemeMode selectedMode;
   final ValueChanged<ThemeMode> onChanged;
 
-  const _ThemePreference({
-    required this.selectedMode,
-    required this.onChanged,
-  });
+  const _ThemePreference({required this.selectedMode, required this.onChanged});
 
   @override
   Widget build(BuildContext context) {
@@ -570,6 +590,117 @@ class _ThemePreference extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _PalettePicker extends StatelessWidget {
+  final AppPaletteOption selected;
+  final ValueChanged<AppPaletteOption> onChanged;
+
+  const _PalettePicker({required this.selected, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Paleta de colores',
+            style: TextStyle(
+              color: palette.textPrimary,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Elige la identidad visual de la app',
+            style: AppTheme.bodyStyle(context),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              for (final option in AppPaletteOption.all)
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: _PaletteTile(
+                      preview: isDark ? option.dark : option.light,
+                      name: option.name,
+                      selected: option.id == selected.id,
+                      onTap: () => onChanged(option),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PaletteTile extends StatelessWidget {
+  final AppPalette preview;
+  final String name;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _PaletteTile({
+    required this.preview,
+    required this.name,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    Widget dot(Color color) => Container(
+      width: 14,
+      height: 14,
+      margin: const EdgeInsets.symmetric(horizontal: 2),
+      decoration: BoxDecoration(
+        color: color,
+        shape: BoxShape.circle,
+        border: Border.all(color: preview.border),
+      ),
+    );
+
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
+        decoration: BoxDecoration(
+          color: preview.background,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: selected ? preview.primary : preview.border,
+            width: selected ? 2 : 1,
+          ),
+        ),
+        child: Column(
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [dot(preview.primary), dot(preview.primarySoft)],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              name,
+              style: TextStyle(
+                color: preview.textPrimary,
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

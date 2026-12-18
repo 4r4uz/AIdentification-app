@@ -1,11 +1,16 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '/mobile/core/theme/palettes.dart';
+
 class ThemeController {
   ThemeController._();
 
   static const _preferenceKey = 'app_theme_mode';
+  static const _paletteKey = 'app_palette';
   static final ValueNotifier<ThemeMode> mode = ValueNotifier(ThemeMode.light);
+  static final ValueNotifier<AppPaletteOption> palette =
+      ValueNotifier(AppPaletteOption.atacama);
 
   static Future<void> load() async {
     final preferences = await SharedPreferences.getInstance();
@@ -14,6 +19,7 @@ class ThemeController {
       'dark' => ThemeMode.dark,
       _ => ThemeMode.light,
     };
+    palette.value = AppPaletteOption.byId(preferences.getString(_paletteKey));
   }
 
   static Future<void> setMode(ThemeMode themeMode) async {
@@ -26,5 +32,12 @@ class ThemeController {
     final saved = await preferences.setString(_preferenceKey, storedValue);
     if (!saved) throw StateError('No se pudo guardar el tema seleccionado');
     mode.value = themeMode;
+  }
+
+  static Future<void> setPalette(AppPaletteOption option) async {
+    final preferences = await SharedPreferences.getInstance();
+    final saved = await preferences.setString(_paletteKey, option.id);
+    if (!saved) throw StateError('No se pudo guardar la paleta seleccionada');
+    palette.value = option;
   }
 }

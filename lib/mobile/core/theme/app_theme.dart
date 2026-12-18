@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'palettes.dart';
 import '/mobile/core/theme/colors.dart';
 
 class AppTheme {
@@ -8,19 +9,25 @@ class AppTheme {
   static const EdgeInsets defaultPadding = EdgeInsets.all(20);
   static const EdgeInsets cardPadding = EdgeInsets.all(18);
 
-  static ThemeData get lightTheme =>
-      _buildTheme(AppPalette.light, Brightness.light);
+  static ThemeData light(AppPaletteOption option) =>
+      _buildTheme(option.light, Brightness.light);
 
-  static ThemeData get darkTheme =>
-      _buildTheme(AppPalette.dark, Brightness.dark);
+  static ThemeData dark(AppPaletteOption option) =>
+      _buildTheme(option.dark, Brightness.dark);
 
   static ThemeData _buildTheme(AppPalette palette, Brightness brightness) {
-    final colorScheme = ColorScheme.fromSeed(
-      seedColor: palette.primary,
-      brightness: brightness,
-      surface: palette.surface,
-      error: palette.error,
-    );
+    final colorScheme =
+        ColorScheme.fromSeed(
+          seedColor: palette.primary,
+          brightness: brightness,
+          surface: palette.surface,
+          error: palette.error,
+        ).copyWith(
+          primary: palette.primary,
+          onPrimary: brightness == Brightness.light
+              ? Colors.white
+              : palette.background,
+        );
 
     return ThemeData(
       useMaterial3: true,
