@@ -1,10 +1,11 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '/mobile/core/theme/app_theme.dart';
 import '/mobile/core/theme/colors.dart';
 import '/mobile/core/service_locator.dart';
 import '/mobile/features/auth/presentation/widgets/auth_input.dart';
+
+import 'package:flutter/services.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -19,7 +20,9 @@ class _LoginScreenState extends State<LoginScreen> {
   final _passwordController = TextEditingController();
   final _authService = ServiceLocator.auth;
   bool _isLoading = false;
+  bool _isResetting = false;
   bool _obscurePassword = true;
+  String? _errorMessage;
 
   @override
   void dispose() {
@@ -28,35 +31,55 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
+  void _clearError() {
+    if (_errorMessage != null) {
+      setState(() => _errorMessage = null);
+    }
+  }
+
   Future<void> _handleLogin() async {
+    if (_isLoading || _isResetting) return;
+
+    FocusScope.of(context).unfocus();
+    setState(() => _errorMessage = null);
+
     if (!_formKey.currentState!.validate()) return;
 
     setState(() => _isLoading = true);
 
     try {
-      final user = await _authService.signIn(
-        email: _emailController.text.trim(),
-        password: _passwordController.text,
-      );
+      final user = await _authService
+          .signIn(
+            email: _emailController.text.trim(),
+            password: _passwordController.text,
+          )
+          .timeout(const Duration(seconds: 20));
 
-      if (user != null && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: const Text('Inicio de sesión exitoso'),
-            backgroundColor: context.palette.success,
-          ),
-        );
-        Navigator.of(context).pop(true);
+      if (!mounted) return;
+
+      if (user == null) {
+        setState(() {
+          _errorMessage = 'No se pudo iniciar sesión. Verifica tus datos e inténtalo nuevamente.';
+        });
+        return;
       }
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('Inicio de sesión exitoso'),
+          backgroundColor: context.palette.success,
+        ),
+      );
+      Navigator.of(context).pop(true);
     } catch (error) {
       debugPrint('LoginScreen: error en inicio de sesión: $error');
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(_loginErrorMessage(error)),
-            backgroundColor: context.palette.error,
-          ),
-        );
+        setState(() {
+          _errorMessage = AuthErrorMessages.from(
+            error,
+            action: AuthAction.login,
+          );
+        });
       }
     } finally {
       if (mounted) {
@@ -65,55 +88,64 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
-  String _loginErrorMessage(Object error) {
-    if (error is AuthException) {
-      final code = error.code?.toLowerCase();
-      final message = error.message.toLowerCase();
-      if (code == 'invalid_credentials' ||
-          message.contains('invalid login credentials')) {
-        return 'Correo o contraseña incorrectos.';
-      }
-      return 'No se pudo completar el inicio de sesión. Inténtalo más tarde.';
-    }
-
-    return 'No se pudo iniciar sesión. Revisa tu conexión e inténtalo nuevamente.';
-  }
-
   Future<void> _handleResetPassword() async {
-    if (_emailController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Ingresa tu email para recuperar la contraseña'),
-          backgroundColor: context.palette.error,
-        ),
-      );
+    if (_isLoading || _isResetting) return;
+
+    FocusScope.of(context).unfocus();
+
+    final email = _emailController.text.trim();
+    if (email.isEmpty) {
+      setState(() {
+        _errorMessage =
+            'Ingresa tu correo electrónico para recuperar la contraseña.';
+      });
       return;
     }
 
+    final emailError = AuthValidators.email(email);
+    if (emailError != null) {
+      setState(() => _errorMessage = emailError);
+      return;
+    }
+
+    setState(() {
+      _errorMessage = null;
+      _isResetting = true;
+    });
+
     try {
-      await _authService.resetPassword(_emailController.text.trim());
+      await _authService
+          .resetPassword(email)
+          .timeout(const Duration(seconds: 20));
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('Se envió un email de recuperación'),
+          backgroundColor: context.palette.success,
+        ),
+      );
+    } catch (error) {
+      debugPrint('LoginScreen: error al recuperar contraseña: $error');
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Se envió un email de recuperación'),
-            backgroundColor: context.palette.success,
-          ),
-        );
+        setState(() {
+          _errorMessage = AuthErrorMessages.from(
+            error,
+            action: AuthAction.resetPassword,
+          );
+        });
       }
-    } catch (e) {
+    } finally {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(e.toString().replaceAll('Exception: ', '')),
-            backgroundColor: context.palette.error,
-          ),
-        );
+        setState(() => _isResetting = false);
       }
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final busy = _isLoading || _isResetting;
+
     return Scaffold(
       body: SafeArea(
         child: SingleChildScrollView(
@@ -123,6 +155,7 @@ class _LoginScreenState extends State<LoginScreen> {
               constraints: const BoxConstraints(maxWidth: 440),
               child: Form(
                 key: _formKey,
+                autovalidateMode: AutovalidateMode.onUserInteraction,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -179,15 +212,17 @@ class _LoginScreenState extends State<LoginScreen> {
                             label: 'Correo electrónico',
                             prefixIcon: Icons.alternate_email_rounded,
                             keyboardType: TextInputType.emailAddress,
-                            validator: (value) {
-                              if (value == null || value.isEmpty) {
-                                return 'Ingresa tu correo electrónico';
-                              }
-                              if (!value.contains('@')) {
-                                return 'Ingresa un correo válido';
-                              }
-                              return null;
-                            },
+                            textInputAction: TextInputAction.next,
+                            autofillHints: const [AutofillHints.email],
+                            autocorrect: false,
+                            enableSuggestions: false,
+                            enabled: !busy,
+                            maxLength: AuthLimits.email,
+                            inputFormatters: [
+                              FilteringTextInputFormatter.deny(RegExp(r'\s')),
+                            ],
+                            onChanged: (_) => _clearError(),
+                            validator: AuthValidators.email,
                           ),
                           const SizedBox(height: 14),
                           AuthTextField(
@@ -195,33 +230,45 @@ class _LoginScreenState extends State<LoginScreen> {
                             label: 'Contraseña',
                             prefixIcon: Icons.lock_outline_rounded,
                             obscureText: _obscurePassword,
+                            textInputAction: TextInputAction.done,
+                            autofillHints: const [AutofillHints.password],
+                            autocorrect: false,
+                            enableSuggestions: false,
+                            enabled: !busy,
+                            maxLength: AuthLimits.password,
+                            onChanged: (_) => _clearError(),
+                            onFieldSubmitted: (_) => _handleLogin(),
                             onToggleVisibility: () {
                               setState(
                                 () => _obscurePassword = !_obscurePassword,
                               );
                             },
-                            validator: (value) {
-                              if (value == null || value.isEmpty) {
-                                return 'Ingresa tu contraseña';
-                              }
-                              if (value.length < 6) {
-                                return 'Debe tener al menos 6 caracteres';
-                              }
-                              return null;
-                            },
+                            validator: AuthValidators.loginPassword,
                           ),
                           Align(
                             alignment: Alignment.centerRight,
                             child: TextButton(
-                              onPressed: _handleResetPassword,
-                              child: const Text('¿Olvidaste tu contraseña?'),
+                              onPressed: busy ? null : _handleResetPassword,
+                              child: _isResetting
+                                  ? const SizedBox(
+                                      width: 16,
+                                      height: 16,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : const Text('¿Olvidaste tu contraseña?'),
                             ),
                           ),
                           const SizedBox(height: 8),
+                          AuthErrorBanner(
+                            message: _errorMessage,
+                            onDismiss: _clearError,
+                          ),
                           AuthButton(
                             text: 'Iniciar sesión',
                             isLoading: _isLoading,
-                            onPressed: _handleLogin,
+                            onPressed: busy ? null : _handleLogin,
                           ),
                         ],
                       ),

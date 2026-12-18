@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
+
 import '/mobile/core/theme/app_theme.dart';
 import '/mobile/core/theme/colors.dart';
 import '/mobile/core/service_locator.dart';
 import '/mobile/features/auth/presentation/widgets/auth_input.dart';
+import 'package:flutter/services.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -21,6 +23,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   bool _isLoading = false;
   bool _obscurePassword = true;
   bool _obscureConfirmPassword = true;
+  String? _errorMessage;
 
   @override
   void dispose() {
@@ -31,35 +34,57 @@ class _RegisterScreenState extends State<RegisterScreen> {
     super.dispose();
   }
 
+  void _clearError() {
+    if (_errorMessage != null) {
+      setState(() => _errorMessage = null);
+    }
+  }
+
   Future<void> _handleRegister() async {
+    if (_isLoading) return;
+
+    FocusScope.of(context).unfocus();
+    setState(() => _errorMessage = null);
+
     if (!_formKey.currentState!.validate()) return;
 
     setState(() => _isLoading = true);
 
     try {
-      final user = await _authService.signUp(
-        email: _emailController.text.trim(),
-        password: _passwordController.text,
-        username: _usernameController.text.trim()
-      );
+      final user = await _authService
+          .signUp(
+            email: _emailController.text.trim(),
+            password: _passwordController.text,
+            username: _usernameController.text.trim(),
+          )
+          .timeout(const Duration(seconds: 20));
 
-      if (user != null && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Registro exitoso. Ahora inicia sesión.'),
-            backgroundColor: context.palette.success,
-          ),
-        );
-        Navigator.pop(context);
+      if (!mounted) return;
+
+      if (user == null) {
+        setState(() {
+          _errorMessage =
+              'No se pudo crear la cuenta. Revisa tus datos e inténtalo nuevamente.';
+        });
+        return;
       }
-    } catch (e) {
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('Registro exitoso. Ahora inicia sesión.'),
+          backgroundColor: context.palette.success,
+        ),
+      );
+      Navigator.pop(context);
+    } catch (error) {
+      debugPrint('RegisterScreen: error en registro: $error');
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(e.toString().replaceAll('Exception: ', '')),
-            backgroundColor: context.palette.error,
-          ),
-        );
+        setState(() {
+          _errorMessage = AuthErrorMessages.from(
+            error,
+            action: AuthAction.register,
+          );
+        });
       }
     } finally {
       if (mounted) {
@@ -92,6 +117,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
               constraints: const BoxConstraints(maxWidth: 440),
               child: Form(
                 key: _formKey,
+                autovalidateMode: AutovalidateMode.onUserInteraction,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -114,7 +140,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       'Crea tu cuenta',
                       style: Theme.of(context).textTheme.headlineSmall
                           ?.copyWith(fontWeight: FontWeight.w800),
-                          textAlign: TextAlign.center,
+                      textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 26),
                     Container(
@@ -126,13 +152,19 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             controller: _usernameController,
                             label: 'Nombre de usuario',
                             prefixIcon: Icons.person_outline_rounded,
-                            validator: (value) {
-                              final username = value?.trim() ?? '';
-                              if (username.isEmpty) return 'Ingresa un nombre de usuario';
-                              if (username.length < 3) return 'Debe contener al menos 3 caracteres';
-                              if (username.length > 20) return 'Máximo 20 caracteres';
-                              return null;
-                            },
+                            textInputAction: TextInputAction.next,
+                            autofillHints: const [AutofillHints.newUsername],
+                            autocorrect: false,
+                            enableSuggestions: false,
+                            enabled: !_isLoading,
+                            maxLength: AuthLimits.username,
+                            inputFormatters: [
+                              FilteringTextInputFormatter.allow(
+                                RegExp(r'[A-Za-z0-9_.]'),
+                              ),
+                            ],
+                            onChanged: (_) => _clearError(),
+                            validator: AuthValidators.username,
                           ),
                           const SizedBox(height: 14),
                           AuthTextField(
@@ -140,15 +172,17 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             label: 'Correo electrónico',
                             prefixIcon: Icons.alternate_email_rounded,
                             keyboardType: TextInputType.emailAddress,
-                            validator: (value) {
-                              if (value == null || value.isEmpty) {
-                                return 'Ingresa tu correo electrónico';
-                              }
-                              if (!value.contains('@')) {
-                                return 'Ingresa un correo válido';
-                              }
-                              return null;
-                            },
+                            textInputAction: TextInputAction.next,
+                            autofillHints: const [AutofillHints.email],
+                            autocorrect: false,
+                            enableSuggestions: false,
+                            enabled: !_isLoading,
+                            maxLength: AuthLimits.email,
+                            inputFormatters: [
+                              FilteringTextInputFormatter.deny(RegExp(r'\s')),
+                            ],
+                            onChanged: (_) => _clearError(),
+                            validator: AuthValidators.email,
                           ),
                           const SizedBox(height: 14),
                           AuthTextField(
@@ -156,20 +190,19 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             label: 'Contraseña',
                             prefixIcon: Icons.lock_outline_rounded,
                             obscureText: _obscurePassword,
+                            textInputAction: TextInputAction.next,
+                            autofillHints: const [AutofillHints.newPassword],
+                            autocorrect: false,
+                            enableSuggestions: false,
+                            enabled: !_isLoading,
+                            maxLength: AuthLimits.password,
+                            onChanged: (_) => _clearError(),
                             onToggleVisibility: () {
                               setState(
                                 () => _obscurePassword = !_obscurePassword,
                               );
                             },
-                            validator: (value) {
-                              if (value == null || value.isEmpty) {
-                                return 'Ingresa una contraseña';
-                              }
-                              if (value.length < 6) {
-                                return 'Debe tener al menos 6 caracteres';
-                              }
-                              return null;
-                            },
+                            validator: AuthValidators.newPassword,
                           ),
                           const SizedBox(height: 14),
                           AuthTextField(
@@ -177,23 +210,27 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             label: 'Confirmar contraseña',
                             prefixIcon: Icons.lock_outline_rounded,
                             obscureText: _obscureConfirmPassword,
+                            textInputAction: TextInputAction.done,
+                            autocorrect: false,
+                            enableSuggestions: false,
+                            enabled: !_isLoading,
+                            maxLength: AuthLimits.password,
+                            onChanged: (_) => _clearError(),
+                            onFieldSubmitted: (_) => _handleRegister(),
                             onToggleVisibility: () {
                               setState(
                                 () => _obscureConfirmPassword =
                                     !_obscureConfirmPassword,
                               );
                             },
-                            validator: (value) {
-                              if (value == null || value.isEmpty) {
-                                return 'Confirma tu contraseña';
-                              }
-                              if (value != _passwordController.text) {
-                                return 'Las contraseñas no coinciden';
-                              }
-                              return null;
-                            },
+                            validator: (value) => AuthValidators
+                                .confirmPassword(value, _passwordController.text),
                           ),
                           const SizedBox(height: 22),
+                          AuthErrorBanner(
+                            message: _errorMessage,
+                            onDismiss: _clearError,
+                          ),
                           AuthButton(
                             text: 'Crear cuenta',
                             isLoading: _isLoading,
