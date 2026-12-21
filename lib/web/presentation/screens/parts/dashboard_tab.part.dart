@@ -4,6 +4,7 @@ class _DashboardTab extends StatefulWidget {
   final Future<DashboardStats> statsFuture;
   final Future<List<Map<String, dynamic>>> allDetectionsFuture;
   final Future<List<Map<String, dynamic>>> recentDetectionsFuture;
+  final DetectionActivityLoader loadActivityDetections;
   final ValueChanged<Map<String, dynamic>> onViewDetail;
   final VoidCallback onViewAllTap;
   final ValueChanged<AdminTab> onSelectTab;
@@ -13,6 +14,7 @@ class _DashboardTab extends StatefulWidget {
     required this.statsFuture,
     required this.allDetectionsFuture,
     required this.recentDetectionsFuture,
+    required this.loadActivityDetections,
     required this.onViewDetail,
     required this.onViewAllTap,
     required this.onSelectTab,
@@ -96,6 +98,7 @@ class _DashboardTabState extends State<_DashboardTab> {
                     snapshot.data ?? const <Map<String, dynamic>>[];
                 return _SummaryAnalyticsGrid(
                   detections: detections,
+                  loadActivityDetections: widget.loadActivityDetections,
                   onViewAllTap: widget.onViewAllTap,
                 );
               },
@@ -297,10 +300,12 @@ class _KpiCard extends StatelessWidget {
 
 class _SummaryAnalyticsGrid extends StatelessWidget {
   final List<Map<String, dynamic>> detections;
+  final DetectionActivityLoader loadActivityDetections;
   final VoidCallback onViewAllTap;
 
   const _SummaryAnalyticsGrid({
     required this.detections,
+    required this.loadActivityDetections,
     required this.onViewAllTap,
   });
 
@@ -342,34 +347,41 @@ class _SummaryAnalyticsGrid extends StatelessWidget {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final useWideLayout = constraints.maxWidth >= 920;
-        final chart = AnalyticsChartsSection(detections: detections);
+        final useWideLayout = constraints.maxWidth >= 1200;
+        final chart = AnalyticsChartsSection(
+          loadDetections: loadActivityDetections,
+        );
+        final metricCards = <Widget>[
+          _SummaryMetricCard(
+            label: 'Actividad 7 días',
+            value: '$last7Days',
+            detail: 'registros recientes',
+            icon: Icons.calendar_today_outlined,
+            onTap: onViewAllTap,
+          ),
+          _SummaryMetricCard(
+            label: 'Cobertura GPS',
+            value: '${gpsCoverage.toStringAsFixed(0)}%',
+            detail: '$withGps de ${detections.length} muestras',
+            icon: Icons.location_on_outlined,
+            onTap: onViewAllTap,
+          ),
+          _SummaryMetricCard(
+            label: 'Revisar confianza',
+            value: '$lowConfidence',
+            detail: 'por debajo del 60%',
+            icon: Icons.warning_amber_rounded,
+            tone: AppColors.warning,
+            onTap: onViewAllTap,
+          ),
+        ];
         final sideCards = Column(
           children: [
-            _SummaryMetricCard(
-              label: 'Actividad 7 días',
-              value: '$last7Days',
-              detail: 'registros recientes',
-              icon: Icons.calendar_today_outlined,
-              onTap: onViewAllTap,
-            ),
+            metricCards[0],
             const SizedBox(height: 10),
-            _SummaryMetricCard(
-              label: 'Cobertura GPS',
-              value: '${gpsCoverage.toStringAsFixed(0)}%',
-              detail: '$withGps de ${detections.length} muestras',
-              icon: Icons.location_on_outlined,
-              onTap: onViewAllTap,
-            ),
+            metricCards[1],
             const SizedBox(height: 10),
-            _SummaryMetricCard(
-              label: 'Revisar confianza',
-              value: '$lowConfidence',
-              detail: 'por debajo del 60%',
-              icon: Icons.warning_amber_rounded,
-              tone: AppColors.warning,
-              onTap: onViewAllTap,
-            ),
+            metricCards[2],
           ],
         );
 
@@ -380,7 +392,10 @@ class _SummaryAnalyticsGrid extends StatelessWidget {
               const SizedBox(height: 12),
               sideCards,
               const SizedBox(height: 12),
-              _TopSpeciesPanel(entries: topSpecies.take(5).toList()),
+              _TopSpeciesPanel(
+                entries: topSpecies.take(5).toList(),
+                height: 300,
+              ),
             ],
           );
         }
@@ -390,11 +405,26 @@ class _SummaryAnalyticsGrid extends StatelessWidget {
           children: [
             Expanded(flex: 3, child: chart),
             const SizedBox(width: 12),
-            SizedBox(width: 270, child: sideCards),
+            SizedBox(
+              width: 270,
+              height: 440,
+              child: Column(
+                children: [
+                  Expanded(child: metricCards[0]),
+                  const SizedBox(height: 10),
+                  Expanded(child: metricCards[1]),
+                  const SizedBox(height: 10),
+                  Expanded(child: metricCards[2]),
+                ],
+              ),
+            ),
             const SizedBox(width: 12),
             Expanded(
               flex: 2,
-              child: _TopSpeciesPanel(entries: topSpecies.take(5).toList()),
+              child: _TopSpeciesPanel(
+                entries: topSpecies.take(5).toList(),
+                height: 440,
+              ),
             ),
           ],
         );
@@ -473,13 +503,14 @@ class _SummaryMetricCard extends StatelessWidget {
 
 class _TopSpeciesPanel extends StatelessWidget {
   final List<MapEntry<String, int>> entries;
+  final double height;
 
-  const _TopSpeciesPanel({required this.entries});
+  const _TopSpeciesPanel({required this.entries, required this.height});
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 300,
+      height: height,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: AppColors.surface,

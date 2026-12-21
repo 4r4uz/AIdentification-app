@@ -274,3 +274,13 @@ class ChileRegion {
     return area / 2;
   }
 }
+
+ChileRegion? findChileRegionContaining(
+  LatLng point,
+  Iterable<ChileRegion> regions,
+) {
+  for (final region in regions) {
+    if (region.contains(point)) return region;
+  }
+  return null;
+}

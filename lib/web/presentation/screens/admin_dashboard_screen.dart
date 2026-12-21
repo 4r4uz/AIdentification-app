@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:image_picker/image_picker.dart';
+import 'package:latlong2/latlong.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -22,6 +23,7 @@ import 'admin_login_screen.dart';
 import '../../data/exporters/csv_exporter.dart';
 import '../../core/theme/theme_controller.dart';
 import '../../providers/admin_dashboard_provider.dart';
+import '../../../shared/geo/chile_region.dart';
 
 part 'parts/admin_shell.part.dart';
 part 'parts/dashboard_tab.part.dart';
@@ -46,6 +48,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   late Future<DashboardStats> _statsFuture;
   late Future<List<Map<String, dynamic>>> _recentDetectionsFuture;
   late Future<List<Map<String, dynamic>>> _allDetectionsFuture;
+  late Future<List<Map<String, dynamic>>> _detectionsFuture;
   late Future<List<Map<String, dynamic>>> _speciesFuture;
   late Future<List<Map<String, dynamic>>> _usersFuture;
 
@@ -93,6 +96,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       _statsFuture = _adminService.getDashboardStats();
       _recentDetectionsFuture = _adminService.getRecentDetections(limit: 6);
       _allDetectionsFuture = _adminService.getRecentDetections(limit: 100);
+      _detectionsFuture = _adminService.getAllDetections();
     });
   }
 
@@ -848,6 +852,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   }
 
   void _selectTab(AdminDashboardProvider provider, AdminTab tab) {
+    if (tab == AdminTab.detections) _loadDetections();
     provider.selectTab(tab);
     if (tab == AdminTab.species && !provider.speciesLoaded) {
       _loadSpecies();
@@ -961,14 +966,15 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           statsFuture: _statsFuture,
           allDetectionsFuture: _allDetectionsFuture,
           recentDetectionsFuture: _recentDetectionsFuture,
+          loadActivityDetections: _adminService.getDetectionActivity,
           onViewDetail: _showDetectionDetailsDialog,
-          onViewAllTap: () => provider.selectTab(AdminTab.detections),
+          onViewAllTap: () => _selectTab(provider, AdminTab.detections),
           onSelectTab: (tab) => _selectTab(provider, tab),
           onRetry: () => _loadAll(provider),
         );
       case AdminTab.detections:
         return _DetectionsTab(
-          detectionsFuture: _allDetectionsFuture,
+          detectionsFuture: _detectionsFuture,
           onViewDetail: _showDetectionDetailsDialog,
           onDelete: _handleDeleteDetection,
           onRetry: _loadDetections,
