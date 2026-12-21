@@ -9,48 +9,41 @@ environment:
 dependencies:
   cached_network_image: ^4.0.6
 
-  # mobile-only
   camera: ^0.12.2
   cupertino_icons: ^2.0.0
 
-  # web-only
   fl_chart: ^0.70.2
-  flutter_dropzone: ^4.2.1
-  flutter_map: ^8.4.0
-  latlong2: ^0.10.1
-  url_launcher: ^6.3.3
 
-  # general
   flutter:
     sdk: flutter
+
   flutter_dotenv: ^6.0.1
-
-  # mobile-only
+  flutter_dropzone: ^4.2.1
   flutter_launcher_icons: ^0.14.4
-  flutter_riverpod: ^3.5.0
-  geolocator: ^14.1.2
-
-  # general
+  flutter_map: ^8.4.0
   flutter_onnxruntime: ^1.9.0
+  flutter_riverpod: ^3.5.0
+  gal: ^3.0.2
+  geolocator: ^14.1.2
   http: ^1.6.0
   http_parser: ^4.0.2
   image: ^4.12.0
-
-  # mobile-only
   image_picker: ^1.2.3
+  latlong2: ^0.10.1
+  material_ui: any
   path: ^1.8.3
   path_provider: ^2.1.5
   permission_handler: ^13.0.2
   provider: ^6.1.2
   rename_app: ^1.6.6
-
-  # general
   shared_preferences: ^2.5.5
   supabase_flutter: ^2.18.3
+  url_launcher: ^6.3.3
   web: ^1.1.1
+  rive: ^0.14.11
+  flutter_svg: ^2.5.1
+  flutter_native_splash: ^2.4.8
 
-  material_ui: any
-  gal: ^3.0.2
 dev_dependencies:
   flutter_lints: ^6.0.0
   flutter_test:
@@ -60,12 +53,41 @@ flutter:
   uses-material-design: true
 
   assets:
+    - assets/fonts/
     - assets/models/
-    - assets/icon/
+    - assets/icons/
     - assets/geo/chile_regions.json
     - .env
+
+  fonts:
+    - family: PlusJakartaSans
+      fonts:
+        - asset: assets/fonts/plusJakartaSans/static/PlusJakartaSans-Regular.ttf
+        - asset: assets/fonts/plusJakartaSans/static/PlusJakartaSans-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/plusJakartaSans/static/PlusJakartaSans-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/plusJakartaSans/static/PlusJakartaSans-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/plusJakartaSans/static/PlusJakartaSans-ExtraBold.ttf
+          weight: 800
 
 flutter_launcher_icons:
   android: true
   ios: true
-  image_path: "assets/icon/app_icon.jpeg"
+  image_path: "assets/icons/app_icon.png"
+  adaptive_icon_background: "#121212"
+  adaptive_icon_foreground: "assets/icons/app_icon_foreground.png"
+  remove_alpha_ios: true
+
+flutter_native_splash:
+  color: "#100D18"
+  image: "assets/icons/splash_logo.png"
+  
+  android_12:
+    color: "#100D18"
+    image: "assets/icons/splash_logo.png"
+
+  ios: true
+  android: true
+  fullscreen: true

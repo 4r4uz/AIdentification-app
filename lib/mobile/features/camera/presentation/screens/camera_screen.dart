@@ -75,6 +75,10 @@ class _CameraScreenState extends ConsumerState<CameraScreen> {
       _processingMessage = 'Detectando animal...';
     });
 
+    final locationFuture = _authService.currentUser == null
+        ? Future<Position?>.value(null)
+        : _tryGetOptionalLocation();
+
     try {
       final bytes = await imageFile.readAsBytes();
       debugPrint(
@@ -119,7 +123,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen> {
         ),
       );
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        unawaited(_saveDetectionAfterResult(result, imageFile));
+        unawaited(_saveDetectionAfterResult(result, imageFile, locationFuture));
       });
       await navigation;
     } catch (error) {
@@ -133,6 +137,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen> {
   Future<void> _saveDetectionAfterResult(
     Map<String, dynamic> result,
     File imageFile,
+    Future<Position?> locationFuture,
   ) async {
     debugPrint('[DetectionSave] Resultado visible; iniciando persistencia');
     if (result['status'] != 'ok') {
@@ -174,7 +179,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen> {
     }
     debugPrint('[DetectionSave] Especie resuelta: id=${species.id}');
 
-    final position = await _tryGetOptionalLocation();
+    final position = await locationFuture;
     debugPrint(
       position == null
           ? '[DetectionSave] Ubicación no encontrada; se guardará sin coordenadas'
@@ -199,14 +204,39 @@ class _CameraScreenState extends ConsumerState<CameraScreen> {
     }
   }
 
+  bool _locationPermissionAsked = false;
+
   Future<Position?> _tryGetOptionalLocation() async {
-    debugPrint('[DetectionSave] Intentando obtener ubicación (máximo 5 s)');
     try {
+      if (!await Geolocator.isLocationServiceEnabled()) {
+        debugPrint('[DetectionSave] Ubicación omitida: GPS desactivado');
+        return null;
+      }
+
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied &&
+          !_locationPermissionAsked) {
+        _locationPermissionAsked = true;
+        permission = await Geolocator.requestPermission();
+      }
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
+        debugPrint('[DetectionSave] Ubicación omitida: sin permiso');
+        return null;
+      }
+
+      final lastKnown = await Geolocator.getLastKnownPosition();
+      if (lastKnown != null &&
+          DateTime.now().difference(lastKnown.timestamp) <
+              const Duration(minutes: 2)) {
+        return lastKnown;
+      }
+
       return await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
+          accuracy: LocationAccuracy.medium,
         ),
-      ).timeout(const Duration(seconds: 5));
+      ).timeout(const Duration(seconds: 10));
     } on TimeoutException {
       debugPrint('[DetectionSave] Ubicación no encontrada: tiempo agotado');
     } catch (error) {

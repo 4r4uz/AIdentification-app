@@ -1,5 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
+/// Reglas de uso:
+/// - [primary] se usa para RELLENOS (botones, indicadores, marcadores) y
+///   siempre con [onPrimary] encima.
+/// - [accent] se usa para TEXTO e ICONOS pequeños de color (enlaces, tabs
+///   activos, etiquetas). Cumple contraste AA sobre las superficies.
+
 @immutable
 class AppPalette extends ThemeExtension<AppPalette> {
   final Color background;
@@ -7,7 +13,9 @@ class AppPalette extends ThemeExtension<AppPalette> {
   final Color surfaceMuted;
   final Color border;
   final Color primary;
+  final Color onPrimary;
   final Color primarySoft;
+  final Color accent;
   final Color textPrimary;
   final Color textSecondary;
   final Color success;
@@ -22,7 +30,9 @@ class AppPalette extends ThemeExtension<AppPalette> {
     required this.surfaceMuted,
     required this.border,
     required this.primary,
+    required this.onPrimary,
     required this.primarySoft,
+    required this.accent,
     required this.textPrimary,
     required this.textSecondary,
     required this.success,
@@ -39,7 +49,9 @@ class AppPalette extends ThemeExtension<AppPalette> {
     Color? surfaceMuted,
     Color? border,
     Color? primary,
+    Color? onPrimary,
     Color? primarySoft,
+    Color? accent,
     Color? textPrimary,
     Color? textSecondary,
     Color? success,
@@ -54,7 +66,9 @@ class AppPalette extends ThemeExtension<AppPalette> {
       surfaceMuted: surfaceMuted ?? this.surfaceMuted,
       border: border ?? this.border,
       primary: primary ?? this.primary,
+      onPrimary: onPrimary ?? this.onPrimary,
       primarySoft: primarySoft ?? this.primarySoft,
+      accent: accent ?? this.accent,
       textPrimary: textPrimary ?? this.textPrimary,
       textSecondary: textSecondary ?? this.textSecondary,
       success: success ?? this.success,
@@ -65,27 +79,27 @@ class AppPalette extends ThemeExtension<AppPalette> {
     );
   }
 
+  static Color _mix(Color a, Color b, double t) => Color.lerp(a, b, t)!;
+
   @override
   AppPalette lerp(ThemeExtension<AppPalette>? other, double t) {
     if (other is! AppPalette) return this;
     return AppPalette(
-      background: Color.lerp(background, other.background, t)!,
-      surface: Color.lerp(surface, other.surface, t)!,
-      surfaceMuted: Color.lerp(surfaceMuted, other.surfaceMuted, t)!,
-      border: Color.lerp(border, other.border, t)!,
-      primary: Color.lerp(primary, other.primary, t)!,
-      primarySoft: Color.lerp(primarySoft, other.primarySoft, t)!,
-      textPrimary: Color.lerp(textPrimary, other.textPrimary, t)!,
-      textSecondary: Color.lerp(textSecondary, other.textSecondary, t)!,
-      success: Color.lerp(success, other.success, t)!,
-      error: Color.lerp(error, other.error, t)!,
-      warning: Color.lerp(warning, other.warning, t)!,
-      cameraSurface: Color.lerp(cameraSurface, other.cameraSurface, t)!,
-      cameraForeground: Color.lerp(
-        cameraForeground,
-        other.cameraForeground,
-        t,
-      )!,
+      background: _mix(background, other.background, t),
+      surface: _mix(surface, other.surface, t),
+      surfaceMuted: _mix(surfaceMuted, other.surfaceMuted, t),
+      border: _mix(border, other.border, t),
+      primary: _mix(primary, other.primary, t),
+      onPrimary: _mix(onPrimary, other.onPrimary, t),
+      primarySoft: _mix(primarySoft, other.primarySoft, t),
+      accent: _mix(accent, other.accent, t),
+      textPrimary: _mix(textPrimary, other.textPrimary, t),
+      textSecondary: _mix(textSecondary, other.textSecondary, t),
+      success: _mix(success, other.success, t),
+      error: _mix(error, other.error, t),
+      warning: _mix(warning, other.warning, t),
+      cameraSurface: _mix(cameraSurface, other.cameraSurface, t),
+      cameraForeground: _mix(cameraForeground, other.cameraForeground, t),
     );
   }
 }

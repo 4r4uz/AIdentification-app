@@ -8,17 +8,18 @@ class ThemeController {
 
   static const _preferenceKey = 'app_theme_mode';
   static const _paletteKey = 'app_palette';
-  static final ValueNotifier<ThemeMode> mode = ValueNotifier(ThemeMode.light);
+
+  static final ValueNotifier<ThemeMode> mode = ValueNotifier(ThemeMode.system);
   static final ValueNotifier<AppPaletteOption> palette = ValueNotifier(
-    AppPaletteOption.atacama,
+    AppPaletteOption.violet,
   );
 
   static Future<void> load() async {
     final preferences = await SharedPreferences.getInstance();
     mode.value = switch (preferences.getString(_preferenceKey)) {
-      'system' => ThemeMode.system,
+      'light' => ThemeMode.light,
       'dark' => ThemeMode.dark,
-      _ => ThemeMode.light,
+      _ => ThemeMode.system,
     };
     palette.value = AppPaletteOption.byId(preferences.getString(_paletteKey));
   }

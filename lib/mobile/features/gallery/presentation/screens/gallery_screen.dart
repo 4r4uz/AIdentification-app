@@ -267,6 +267,7 @@ class _GalleryScreenState extends State<GalleryScreen> {
                     height: 52,
                     borderRadius: 18,
                     silhouette: !isUnlocked,
+                    padding: const EdgeInsets.all(4),
                   ),
                   const SizedBox(width: 14),
                   Expanded(
@@ -592,10 +593,7 @@ class _SpeciesCard extends StatelessWidget {
       builder: (context, value, child) {
         return Opacity(
           opacity: value,
-          child: Transform.scale(
-            scale: 0.92 + (0.08 * value),
-            child: child,
-          ),
+          child: Transform.scale(scale: 0.92 + (0.08 * value), child: child),
         );
       },
       child: Material(
@@ -622,7 +620,9 @@ class _SpeciesCard extends StatelessWidget {
                     width: double.infinity,
                     padding: const EdgeInsets.all(2),
                     decoration: BoxDecoration(
-                      color: palette.primary.withValues(alpha: 0.6),
+                      color: isUnlocked
+                          ? palette.primary.withValues(alpha: 0.6)
+                          : palette.border,
                       borderRadius: BorderRadius.circular(18),
                     ),
                     child: ClipRRect(
@@ -636,6 +636,7 @@ class _SpeciesCard extends StatelessWidget {
                             height: 130,
                             borderRadius: 0,
                             silhouette: !isUnlocked,
+                            padding: const EdgeInsets.all(8),
                           ),
                           if (isUnlocked)
                             Positioned(
@@ -645,7 +646,9 @@ class _SpeciesCard extends StatelessWidget {
                                 width: 30,
                                 height: 30,
                                 decoration: BoxDecoration(
-                                  color: palette.surface.withValues(alpha: 0.92),
+                                  color: palette.surface.withValues(
+                                    alpha: 0.92,
+                                  ),
                                   shape: BoxShape.circle,
                                 ),
                                 child: Icon(
@@ -703,12 +706,13 @@ class _SpeciesCard extends StatelessWidget {
   }
 }
 
-class _SpeciesImage extends StatelessWidget {
+class _SpeciesImage extends StatefulWidget {
   final SpeciesModel species;
   final double width;
   final double height;
   final double borderRadius;
   final bool silhouette;
+  final EdgeInsetsGeometry padding;
 
   const _SpeciesImage({
     required this.species,
@@ -716,68 +720,158 @@ class _SpeciesImage extends StatelessWidget {
     required this.height,
     required this.borderRadius,
     this.silhouette = false,
+    this.padding = const EdgeInsets.all(6),
   });
 
   @override
+  State<_SpeciesImage> createState() => _SpeciesImageState();
+}
+
+class _SpeciesImageState extends State<_SpeciesImage> {
+  int _retryCount = 0;
+
+  void _retry() {
+    setState(() => _retryCount++);
+  }
+
+  /// Devuelve el proveedor de imagen con decodificación reducida.
+  /// Se usa ResizeImagePolicy.fit para NO deformar la imagen cuando se
+  /// indican ancho y alto a la vez (con cacheWidth + cacheHeight en
+  /// Image.network la imagen se decodifica a tamaño exacto y se estira).
+  ImageProvider _buildProvider(String url, double dpr) {
+    final int? cacheW = widget.width.isFinite
+        ? (widget.width * dpr).round()
+        : null;
+    final int? cacheH = widget.height.isFinite
+        ? (widget.height * dpr).round()
+        : null;
+
+    final base = NetworkImage(url);
+    if (cacheW == null && cacheH == null) return base;
+
+    return ResizeImage(
+      base,
+      width: cacheW,
+      height: cacheH,
+      policy: ResizeImagePolicy.fit,
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final imageUrl = species.imageUrl?.trim();
-    final fallbackColor = context.palette.primarySoft;
+    final palette = context.palette;
+    final imageUrl = widget.species.imageUrl?.trim();
+    final isSmall = widget.height < 64;
+
+    // Mayor contraste para la silueta
+    final backgroundColor = widget.silhouette
+        ? palette.surfaceMuted
+        : palette.surface;
+
+    final dpr = MediaQuery.devicePixelRatioOf(context);
 
     return ClipRRect(
-      borderRadius: BorderRadius.circular(borderRadius),
+      borderRadius: BorderRadius.circular(widget.borderRadius),
       child: Container(
-        width: width,
-        height: height,
-        color: fallbackColor,
+        width: widget.width,
+        height: widget.height,
+        color: backgroundColor,
+        padding: widget.padding,
         child: imageUrl == null || imageUrl.isEmpty
-            ? const SizedBox.shrink()
-            : ColorFiltered(
-                colorFilter: silhouette
-                    ? const ColorFilter.matrix([
-                        0,
-                        0,
-                        0,
-                        0,
-                        0,
-                        0,
-                        0,
-                        0,
-                        0,
-                        0,
-                        0,
-                        0,
-                        0,
-                        0,
-                        0,
-                        0,
-                        0,
-                        0,
-                        1,
-                        0,
-                      ])
-                    : const ColorFilter.mode(Colors.transparent, BlendMode.dst),
-                child: Image.network(
-                  imageUrl,
-                  fit: BoxFit.cover,
-                  errorBuilder: (context, error, stackTrace) =>
-                      const SizedBox.shrink(),
-                  loadingBuilder: (context, child, loadingProgress) {
-                    if (loadingProgress == null) return child;
-                    return Center(
-                      child: SizedBox(
-                        width: 22,
-                        height: 22,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          value: loadingProgress.expectedTotalBytes == null
-                              ? null
-                              : loadingProgress.cumulativeBytesLoaded /
-                                    loadingProgress.expectedTotalBytes!,
-                        ),
-                      ),
-                    );
-                  },
+            ? Center(
+                child: Icon(
+                  Icons.image_not_supported_outlined,
+                  size: isSmall ? 20 : 28,
+                  color: palette.textSecondary.withValues(alpha: 0.5),
                 ),
+              )
+            : Image(
+                key: ValueKey('${imageUrl}_$_retryCount'),
+                image: _buildProvider(imageUrl, dpr),
+                fit: BoxFit.contain,
+                alignment: Alignment.center,
+                isAntiAlias: true,
+                frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
+                  if (frame == null && !wasSynchronouslyLoaded) {
+                    return const SizedBox.shrink();
+                  }
+                  if (!widget.silhouette) return child;
+                  final tint = palette.textPrimary;
+                  return ColorFiltered(
+                    colorFilter: ColorFilter.matrix(<double>[
+                      0,
+                      0,
+                      0,
+                      0,
+                      tint.r * 255 * 0.15,
+                      0,
+                      0,
+                      0,
+                      0,
+                      tint.g * 255 * 0.15,
+                      0,
+                      0,
+                      0,
+                      0,
+                      tint.b * 255 * 0.15,
+                      0,
+                      0,
+                      0,
+                      1,
+                      0,
+                    ]),
+                    child: child,
+                  );
+                },
+                loadingBuilder: (context, child, loadingProgress) {
+                  if (loadingProgress == null) return child;
+                  return Center(
+                    child: SizedBox(
+                      width: isSmall ? 16 : 22,
+                      height: isSmall ? 16 : 22,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: palette.primary,
+                        value: loadingProgress.expectedTotalBytes == null
+                            ? null
+                            : loadingProgress.cumulativeBytesLoaded /
+                                  loadingProgress.expectedTotalBytes!,
+                      ),
+                    ),
+                  );
+                },
+                errorBuilder: (context, error, stackTrace) {
+                  return Center(
+                    child: isSmall
+                        ? Icon(
+                            Icons.broken_image_outlined,
+                            size: 20,
+                            color: palette.textSecondary,
+                          )
+                        : TextButton.icon(
+                            onPressed: _retry,
+                            style: TextButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 6,
+                              ),
+                              visualDensity: VisualDensity.compact,
+                            ),
+                            icon: Icon(
+                              Icons.refresh_rounded,
+                              size: 16,
+                              color: palette.primary,
+                            ),
+                            label: Text(
+                              'Reintentar',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: palette.primary,
+                              ),
+                            ),
+                          ),
+                  );
+                },
               ),
       ),
     );
