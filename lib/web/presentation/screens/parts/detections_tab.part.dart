@@ -651,8 +651,9 @@ class _DetectionsTabState extends State<_DetectionsTab> {
             if (regionSnapshot.hasError) {
               return _ErrorState(
                 message: 'No se pudieron cargar las zonas geográficas.',
-                onRetry: () =>
-                    setState(() => _regionsFuture = ChileRegion.loadAll()),
+                onRetry: () => setState(() {
+                  _regionsFuture = ChileRegion.loadAll();
+                }),
               );
             }
 

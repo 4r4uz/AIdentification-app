@@ -11,6 +11,16 @@ class _GamificationTab extends StatefulWidget {
 
 class _GamificationTabState extends State<_GamificationTab> {
   static const int _pageSize = 15;
+  static const String _all = 'Todas';
+
+  /// Tope de registros que Supabase entrega en una consulta.
+  static const int _summaryLimit = 1000;
+
+  static const Map<String, String> _difficulties = {
+    'facil': 'Fácil',
+    'medio': 'Media',
+    'dificil': 'Difícil',
+  };
 
   final TextEditingController _achievementSearchController =
       TextEditingController();
@@ -19,19 +29,23 @@ class _GamificationTabState extends State<_GamificationTab> {
 
   late Future<AdminPageResult> _achievementsFuture;
   late Future<AdminPageResult> _triviasFuture;
+  late Future<_GamificationSummary> _summaryFuture;
 
   int _achievementPage = 0;
   int _triviaPage = 0;
   bool _showAchievements = true;
-  String _difficulty = 'Todas';
-  String _triviaStatus = 'Todas';
+  String _difficulty = _all;
+  String _category = _all;
+  String _triviaStatus = _all;
   Timer? _achievementDebounce;
   Timer? _triviaDebounce;
 
   @override
   void initState() {
     super.initState();
+    _reloadSummary();
     _reloadAchievements();
+    _reloadTrivias();
   }
 
   @override
@@ -43,6 +57,49 @@ class _GamificationTabState extends State<_GamificationTab> {
     _scrollController.dispose();
     super.dispose();
   }
+
+  void _reloadSummary() {
+    // Con llaves: setState falla si la función devuelve el Future.
+    setState(() {
+      _summaryFuture = _loadSummary();
+    });
+  }
+
+  /// Totales y repartos, con las mismas consultas de las listas.
+  Future<_GamificationSummary> _loadSummary() async {
+    final (achievements, trivias) = await (
+      widget.adminService.getAchievementsPage(page: 0, pageSize: 1),
+      widget.adminService.getTriviasPage(page: 0, pageSize: _summaryLimit),
+    ).wait;
+    return _GamificationSummary(
+      achievementCount: achievements.count,
+      triviaCount: trivias.count,
+      trivias: trivias.items,
+    );
+  }
+
+  void _refresh() {
+    _reloadSummary();
+    _reloadAchievements();
+    _reloadTrivias();
+  }
+
+  void _filterTrivias(VoidCallback update) {
+    update();
+    _triviaPage = 0;
+    _reloadTrivias();
+  }
+
+  void _clearTriviaFilters() => _filterTrivias(() {
+    _triviaSearchController.clear();
+    _difficulty = _all;
+    _category = _all;
+    _triviaStatus = _all;
+  });
+
+  /// Presionar el filtro activo lo quita.
+  String _toggle(String current, String value) =>
+      current == value ? _all : value;
 
   void _reloadAchievements() {
     _achievementDebounce?.cancel();
@@ -63,6 +120,7 @@ class _GamificationTabState extends State<_GamificationTab> {
         pageSize: _pageSize,
         search: _triviaSearchController.text.trim(),
         difficulty: _difficulty,
+        category: _category,
         isActive: switch (_triviaStatus) {
           'Activas' => true,
           'Desactivadas' => false,
@@ -90,6 +148,7 @@ class _GamificationTabState extends State<_GamificationTab> {
       }
       if (!mounted) return;
       _achievementPage = 0;
+      _reloadSummary();
       _reloadAchievements();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -103,10 +162,26 @@ class _GamificationTabState extends State<_GamificationTab> {
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('No se pudo guardar el logro: $error')),
+        SnackBar(
+          content: Text(
+            'No se pudo guardar el logro. ${_achievementError(error)}',
+          ),
+        ),
       );
     }
   }
+
+  String _achievementError(Object error) => switch (error) {
+    AchievementNotChangedException() =>
+      'Ya no existe o tu cuenta no tiene permiso en Supabase para cambiarlo.',
+    PostgrestException(code: '42501') =>
+      'Tu cuenta no tiene permiso en Supabase para hacerlo.',
+    PostgrestException(code: '23503') =>
+      'Está en uso, por ejemplo porque un usuario ya lo obtuvo.',
+    PostgrestException(code: '23505') => 'Ya existe un logro con esos datos.',
+    PostgrestException(:final message) => message,
+    _ => 'Revisa tu conexión e inténtalo de nuevo.',
+  };
 
   Future<void> _deleteAchievement(Map<String, dynamic> achievement) async {
     final confirmed = await showDialog<bool>(
@@ -114,7 +189,10 @@ class _GamificationTabState extends State<_GamificationTab> {
       builder: (dialogContext) => AlertDialog(
         backgroundColor: AppColors.surface,
         title: const Text('Eliminar logro'),
-        content: const Text('Esta acción no se puede deshacer.'),
+        content: Text(
+          'Se eliminará "${achievement['name'] ?? 'este logro'}". '
+          'Esta acción no se puede deshacer.',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
@@ -135,11 +213,20 @@ class _GamificationTabState extends State<_GamificationTab> {
         (achievement['id'] as num).toInt(),
       );
       if (!mounted) return;
+      _achievementPage = 0;
+      _reloadSummary();
       _reloadAchievements();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Logro eliminado correctamente.')),
+      );
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('No se pudo eliminar el logro: $error')),
+        SnackBar(
+          content: Text(
+            'No se pudo eliminar el logro. ${_achievementError(error)}',
+          ),
+        ),
       );
     }
   }
@@ -160,6 +247,7 @@ class _GamificationTabState extends State<_GamificationTab> {
       }
       if (!mounted) return;
       _triviaPage = 0;
+      _reloadSummary();
       _reloadTrivias();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -188,6 +276,7 @@ class _GamificationTabState extends State<_GamificationTab> {
         isActive,
       );
       if (!mounted) return;
+      _reloadSummary();
       _reloadTrivias();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -236,6 +325,8 @@ class _GamificationTabState extends State<_GamificationTab> {
     try {
       await widget.adminService.deleteTrivia((trivia['id'] as num).toInt());
       if (!mounted) return;
+      _triviaPage = 0;
+      _reloadSummary();
       _reloadTrivias();
       ScaffoldMessenger.of(context)
           .showSnackBar(const SnackBar(content: Text('Pregunta eliminada.')));
@@ -245,47 +336,6 @@ class _GamificationTabState extends State<_GamificationTab> {
         SnackBar(content: Text('No se pudo eliminar la pregunta: $error')),
       );
     }
-  }
-
-  Widget _pageTabs({
-    required int count,
-    required int currentPage,
-    required ValueChanged<int> onPageChanged,
-  }) {
-    final pageCount = count == 0 ? 0 : ((count + _pageSize - 1) ~/ _pageSize);
-    if (pageCount <= 1) return const SizedBox.shrink();
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: SizedBox(
-        height: 40,
-        child: ListView.separated(
-          scrollDirection: Axis.horizontal,
-          itemCount: pageCount,
-          separatorBuilder: (_, _) => const SizedBox(width: 6),
-          itemBuilder: (context, index) {
-            final start = index * _pageSize + 1;
-            final end = ((index + 1) * _pageSize).clamp(0, count);
-            final selected = index == currentPage;
-            return TextButton(
-              onPressed: () => onPageChanged(index),
-              style: TextButton.styleFrom(
-                backgroundColor: selected
-                    ? AppColors.primary
-                    : AppColors.surfaceElevated,
-                foregroundColor: selected
-                    ? Colors.white
-                    : AppColors.textPrimary,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
-              ),
-              child: Text('$start-$end'),
-            );
-          },
-        ),
-      ),
-    );
   }
 
   @override
@@ -300,475 +350,683 @@ class _GamificationTabState extends State<_GamificationTab> {
         controller: _scrollController,
         padding: const EdgeInsets.only(right: 10),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SegmentedButton<bool>(
-              segments: const [
-                ButtonSegment(
-                  value: true,
-                  icon: Icon(Icons.emoji_events_outlined),
-                  label: Text('Logros'),
+            PanelHeader(
+              title: 'Gamificación',
+              subtitle: 'Logros y preguntas de trivia de la aplicación móvil',
+              actions: [
+                IconButton(
+                  tooltip: 'Actualizar',
+                  onPressed: _refresh,
+                  icon: const Icon(Icons.refresh_rounded, size: 20),
                 ),
-                ButtonSegment(
-                  value: false,
-                  icon: Icon(Icons.quiz_outlined),
-                  label: Text('Trivias'),
+                FilledButton.icon(
+                  onPressed: () =>
+                      _showAchievements ? _editAchievement() : _editTrivia(),
+                  icon: const Icon(Icons.add, size: 18),
+                  label: Text(
+                    _showAchievements ? 'Nuevo logro' : 'Nueva pregunta',
+                  ),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size(0, 44),
+                  ),
                 ),
               ],
-              selected: {_showAchievements},
-              onSelectionChanged: (selection) {
-                final showAchievements = selection.first;
-                setState(() => _showAchievements = showAchievements);
-                if (showAchievements) {
-                  _reloadAchievements();
-                } else {
-                  _reloadTrivias();
-                }
-              },
             ),
-            const SizedBox(height: 14),
-            if (_showAchievements) ...[
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Logros e insignias',
-                      style: AppTheme.headingStyle(),
-                    ),
-                  ),
-                  FilledButton.icon(
-                    onPressed: () => _editAchievement(),
-                    icon: const Icon(Icons.add, size: 18),
-                    label: const Text('Nuevo logro'),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _achievementSearchController,
-                onChanged: (_) {
-                  _achievementDebounce?.cancel();
-                  _achievementDebounce = Timer(
-                    const Duration(milliseconds: 400),
-                    () {
-                      _achievementPage = 0;
-                      _reloadAchievements();
-                    },
-                  );
-                },
-                style: TextStyle(color: AppColors.textPrimary),
-                decoration: InputDecoration(
-                  hintText: 'Buscar logros por nombre...',
-                  prefixIcon: Icon(
-                    Icons.search,
-                    color: AppColors.textSecondary,
+            const SizedBox(height: 16),
+            FutureBuilder<_GamificationSummary>(
+              future: _summaryFuture,
+              builder: (context, snapshot) => _buildSummary(snapshot),
+            ),
+            const SizedBox(height: 18),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: SegmentedButton<bool>(
+                showSelectedIcon: false,
+                style: SegmentedButton.styleFrom(
+                  minimumSize: const Size(0, 44),
+                  foregroundColor: AppColors.textSecondary,
+                  selectedForegroundColor: AppColors.primary,
+                  selectedBackgroundColor: AppColors.primaryLight,
+                  side: BorderSide(color: AppColors.divider),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
                   ),
                 ),
+                segments: const [
+                  ButtonSegment(
+                    value: true,
+                    icon: Icon(Icons.emoji_events_outlined, size: 18),
+                    label: Text('Logros'),
+                  ),
+                  ButtonSegment(
+                    value: false,
+                    icon: Icon(Icons.quiz_outlined, size: 18),
+                    label: Text('Trivias'),
+                  ),
+                ],
+                selected: {_showAchievements},
+                onSelectionChanged: (selection) =>
+                    setState(() => _showAchievements = selection.first),
               ),
-              const SizedBox(height: 12),
-              FutureBuilder<AdminPageResult>(
+            ),
+            const SizedBox(height: 14),
+            if (_showAchievements)
+              _buildPage(
                 future: _achievementsFuture,
-                builder: (context, snapshot) {
-                  if (snapshot.connectionState == ConnectionState.waiting) {
-                    return Padding(
-                      padding: EdgeInsets.symmetric(vertical: 24),
-                      child: Center(
-                        child: CircularProgressIndicator(
-                          color: AppColors.primary,
-                        ),
-                      ),
-                    );
-                  }
-                  if (snapshot.hasError) {
-                    return _ErrorState(
-                      message: 'No se pudieron cargar los logros.',
-                      onRetry: _reloadAchievements,
-                    );
-                  }
+                errorMessage: 'No se pudieron cargar los logros.',
+                onRetry: _reloadAchievements,
+                builder: _buildAchievements,
+              )
+            else
+              _buildPage(
+                future: _triviasFuture,
+                errorMessage: 'No se pudieron cargar las trivias.',
+                onRetry: _reloadTrivias,
+                builder: _buildTrivias,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 
-                  final page = snapshot.data ?? const AdminPageResult.empty();
-                  if (page.count == 0) {
-                    return const _EmptyState(
-                      icon: Icons.emoji_events_outlined,
-                      message: 'No hay logros que coincidan con el filtro.',
-                    );
-                  }
+  Widget _buildSummary(AsyncSnapshot<_GamificationSummary> snapshot) {
+    if (snapshot.hasError) {
+      return _ErrorState(
+        message: 'No se pudo cargar el resumen.',
+        onRetry: _reloadSummary,
+      );
+    }
+    final summary = snapshot.data;
+    String figure(int? value) => value == null ? '…' : '$value';
 
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _pageTabs(
-                        count: page.count,
-                        currentPage: _achievementPage,
-                        onPageChanged: (pageIndex) {
-                          _achievementPage = pageIndex;
-                          _reloadAchievements();
-                        },
+    void showTrivias(VoidCallback update) {
+      _showAchievements = false;
+      _filterTrivias(update);
+    }
+
+    final stats = PanelGrid(
+      children: [
+        PanelStat(
+          icon: Icons.emoji_events_outlined,
+          label: 'Logros',
+          value: figure(summary?.achievementCount),
+          onTap: () => setState(() => _showAchievements = true),
+        ),
+        PanelStat(
+          icon: Icons.quiz_outlined,
+          label: 'Preguntas de trivia',
+          value: figure(summary?.triviaCount),
+          onTap: () => showTrivias(() => _triviaStatus = _all),
+        ),
+        PanelStat(
+          icon: Icons.check_circle_outline_rounded,
+          label: 'Preguntas activas',
+          value: figure(summary?.activeCount),
+          selected: !_showAchievements && _triviaStatus == 'Activas',
+          onTap: () => showTrivias(
+            () => _triviaStatus = _toggle(_triviaStatus, 'Activas'),
+          ),
+        ),
+        PanelStat(
+          icon: Icons.pause_circle_outline_rounded,
+          label: 'Preguntas desactivadas',
+          value: figure(
+            summary == null
+                ? null
+                : summary.trivias.length - summary.activeCount,
+          ),
+          selected: !_showAchievements && _triviaStatus == 'Desactivadas',
+          onTap: () => showTrivias(
+            () => _triviaStatus = _toggle(_triviaStatus, 'Desactivadas'),
+          ),
+        ),
+      ],
+    );
+    if (_showAchievements || summary == null || summary.trivias.isEmpty) {
+      return stats;
+    }
+
+    final byDifficulty = summary.countBy('difficulty');
+    final byCategory = summary.countBy('category').entries.toList()
+      ..sort((a, b) {
+        final byCount = b.value.compareTo(a.value);
+        return byCount != 0 ? byCount : a.key.compareTo(b.key);
+      });
+    const chartHeight = 326.0;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        stats,
+        const SizedBox(height: 14),
+        PanelGrid(
+          minItemWidth: 420,
+          maxColumns: 2,
+          children: [
+            PanelCard(
+              title: 'Preguntas por categoría',
+              subtitle: 'Presiona una para filtrar',
+              height: chartHeight,
+              child: PanelBarList(
+                unit: 'preguntas',
+                emptyMessage: 'Las preguntas no tienen categoría.',
+                entries: [
+                  for (final entry in byCategory.take(5))
+                    PanelBarEntry(
+                      entry.key,
+                      entry.value,
+                      onTap: () => showTrivias(
+                        () => _category = _toggle(_category, entry.key),
                       ),
-                      LayoutBuilder(
-                        builder: (context, constraints) {
-                          final crossAxisCount = (constraints.maxWidth / 280)
-                              .floor()
-                              .clamp(1, 4);
-                          return GridView.builder(
-                            itemCount: page.items.length,
-                            shrinkWrap: true,
-                            physics: const NeverScrollableScrollPhysics(),
-                            gridDelegate:
-                                SliverGridDelegateWithFixedCrossAxisCount(
-                                  crossAxisCount: crossAxisCount,
-                                  mainAxisSpacing: 10,
-                                  crossAxisSpacing: 10,
-                                  childAspectRatio: 2.2,
-                                ),
-                            itemBuilder: (context, index) {
-                              final achievement = page.items[index];
-                              return Container(
-                                padding: const EdgeInsets.all(12),
-                                decoration: AppTheme.cardDecoration(),
-                                child: Row(
-                                  children: [
-                                    Icon(
-                                      Icons.military_tech,
-                                      color: AppColors.primary,
-                                    ),
-                                    const SizedBox(width: 10),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.center,
-                                        children: [
-                                          Text(
-                                            achievement['name']?.toString() ??
-                                                'Logro',
-                                            style: TextStyle(
-                                              color: AppColors.textPrimary,
-                                              fontWeight: FontWeight.bold,
-                                            ),
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                          Text(
-                                            achievement['description']
-                                                    ?.toString() ??
-                                                '',
-                                            style: AppTheme.bodyStyle(),
-                                            maxLines: 2,
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    PopupMenuButton<String>(
-                                      tooltip: 'Acciones del logro',
-                                      onSelected: (action) {
-                                        if (action == 'edit') {
-                                          _editAchievement(achievement);
-                                        } else if (action == 'delete') {
-                                          _deleteAchievement(achievement);
-                                        }
-                                      },
-                                      itemBuilder: (context) => const [
-                                        PopupMenuItem(
-                                          value: 'edit',
-                                          child: Text('Editar'),
-                                        ),
-                                        PopupMenuItem(
-                                          value: 'delete',
-                                          child: Text('Eliminar'),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                              );
-                            },
-                          );
-                        },
+                    ),
+                ],
+              ),
+            ),
+            PanelCard(
+              title: 'Preguntas por dificultad',
+              subtitle: 'Presiona una para filtrar',
+              height: chartHeight,
+              child: PanelBarList(
+                unit: 'preguntas',
+                entries: [
+                  for (final entry in _difficulties.entries)
+                    PanelBarEntry(
+                      entry.value,
+                      byDifficulty[entry.key] ?? 0,
+                      onTap: () => showTrivias(
+                        () => _difficulty = _toggle(_difficulty, entry.key),
                       ),
-                    ],
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  /// Mantiene visible la página anterior mientras llega la siguiente.
+  Widget _buildPage({
+    required Future<AdminPageResult> future,
+    required String errorMessage,
+    required VoidCallback onRetry,
+    required Widget Function(AdminPageResult) builder,
+  }) {
+    return FutureBuilder<AdminPageResult>(
+      key: ValueKey(_showAchievements),
+      future: future,
+      builder: (context, snapshot) {
+        final waiting = snapshot.connectionState == ConnectionState.waiting;
+        if (snapshot.hasError && !waiting) {
+          return _ErrorState(message: errorMessage, onRetry: onRetry);
+        }
+        final page = snapshot.data;
+        if (page == null) {
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 40),
+            child: Center(
+              child: CircularProgressIndicator(color: AppColors.primary),
+            ),
+          );
+        }
+        return Opacity(opacity: waiting ? 0.6 : 1, child: builder(page));
+      },
+    );
+  }
+
+  Widget _buildAchievements(AdminPageResult page) {
+    final query = _achievementSearchController.text.trim();
+    void clear() {
+      _achievementSearchController.clear();
+      _achievementPage = 0;
+      _reloadAchievements();
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        PanelToolbar(
+          search: PanelSearchField(
+            controller: _achievementSearchController,
+            hint: 'Buscar logros por nombre',
+            onChanged: (_) {
+              _achievementDebounce?.cancel();
+              _achievementDebounce = Timer(
+                const Duration(milliseconds: 400),
+                () {
+                  _achievementPage = 0;
+                  _reloadAchievements();
+                },
+              );
+            },
+          ),
+          resultLabel: page.count == 1 ? '1 logro' : '${page.count} logros',
+          activeFilters: [
+            if (query.isNotEmpty) (label: 'Búsqueda: $query', onRemove: clear),
+          ],
+          onClear: clear,
+        ),
+        const SizedBox(height: 14),
+        if (page.count == 0)
+          _EmptyState(
+            icon: Icons.emoji_events_outlined,
+            message: query.isEmpty
+                ? 'Todavía no hay logros. Crea el primero.'
+                : 'No hay logros que coincidan con la búsqueda.',
+          )
+        else ...[
+          PanelGrid(
+            minItemWidth: 300,
+            children: [
+              for (final achievement in page.items)
+                _AchievementCard(
+                  key: ValueKey(achievement['id']),
+                  achievement: achievement,
+                  onEdit: () => _editAchievement(achievement),
+                  onDelete: () => _deleteAchievement(achievement),
+                ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          _LocalPagination(
+            count: page.count,
+            pageSize: _pageSize,
+            page: _achievementPage,
+            onPageChanged: (index) {
+              _achievementPage = index;
+              _reloadAchievements();
+            },
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildTrivias(AdminPageResult page) {
+    final query = _triviaSearchController.text.trim();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        FutureBuilder<_GamificationSummary>(
+          future: _summaryFuture,
+          builder: (context, snapshot) {
+            final categories =
+                snapshot.data?.countBy('category').keys.toList() ?? <String>[];
+            categories.sort();
+            return PanelToolbar(
+              search: PanelSearchField(
+                controller: _triviaSearchController,
+                hint: 'Buscar en las preguntas',
+                onChanged: (_) {
+                  _triviaDebounce?.cancel();
+                  _triviaDebounce = Timer(
+                    const Duration(milliseconds: 400),
+                    () => _filterTrivias(() {}),
                   );
                 },
               ),
-            ],
-            if (!_showAchievements) ...[
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Preguntas de Trivia',
-                      style: AppTheme.headingStyle(),
-                    ),
+              trailing: [
+                PanelFilter<String>(
+                  label: 'Categoría',
+                  icon: Icons.category_outlined,
+                  value: _category,
+                  defaultValue: _all,
+                  options: {
+                    _all: 'Todas las categorías',
+                    for (final name in categories) name: name,
+                  },
+                  onChanged: (value) => _filterTrivias(() => _category = value),
+                ),
+                PanelFilter<String>(
+                  label: 'Dificultad',
+                  icon: Icons.speed_rounded,
+                  value: _difficulty,
+                  defaultValue: _all,
+                  options: const {_all: 'Todas', ..._difficulties},
+                  onChanged: (value) =>
+                      _filterTrivias(() => _difficulty = value),
+                ),
+                PanelFilter<String>(
+                  label: 'Estado',
+                  icon: Icons.toggle_on_outlined,
+                  value: _triviaStatus,
+                  defaultValue: _all,
+                  options: const {
+                    _all: 'Todas',
+                    'Activas': 'Activas',
+                    'Desactivadas': 'Desactivadas',
+                  },
+                  onChanged: (value) =>
+                      _filterTrivias(() => _triviaStatus = value),
+                ),
+              ],
+              resultLabel: page.count == 1
+                  ? '1 pregunta'
+                  : '${page.count} preguntas',
+              activeFilters: [
+                if (query.isNotEmpty)
+                  (
+                    label: 'Búsqueda: $query',
+                    onRemove: () =>
+                        _filterTrivias(_triviaSearchController.clear),
                   ),
-                  ElevatedButton.icon(
-                    onPressed: () => _editTrivia(),
-                    icon: const Icon(Icons.add, size: 18),
-                    label: const Text('Nueva pregunta'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primary,
-                      foregroundColor: Colors.white,
+                if (_category != _all)
+                  (
+                    label: _category,
+                    onRemove: () => _filterTrivias(() => _category = _all),
+                  ),
+                if (_difficulty != _all)
+                  (
+                    label: 'Dificultad: ${_difficulties[_difficulty]}',
+                    onRemove: () => _filterTrivias(() => _difficulty = _all),
+                  ),
+                if (_triviaStatus != _all)
+                  (
+                    label: _triviaStatus,
+                    onRemove: () => _filterTrivias(() => _triviaStatus = _all),
+                  ),
+              ],
+              onClear: _clearTriviaFilters,
+            );
+          },
+        ),
+        const SizedBox(height: 14),
+        if (page.count == 0)
+          const _EmptyState(
+            icon: Icons.quiz_outlined,
+            message: 'No hay preguntas que coincidan con los filtros.',
+          )
+        else
+          Container(
+            decoration: AppTheme.cardDecoration(),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                for (final (index, trivia) in page.items.indexed) ...[
+                  if (index > 0) Divider(height: 1, color: AppColors.divider),
+                  _TriviaRow(
+                    key: ValueKey(trivia['id']),
+                    trivia: trivia,
+                    difficulty:
+                        _difficulties[trivia['difficulty']] ??
+                        trivia['difficulty']?.toString() ??
+                        'Sin dificultad',
+                    onEdit: () => _editTrivia(trivia),
+                    onDelete: () => _deleteTrivia(trivia),
+                    onActiveChanged: (value) => _setTriviaActive(trivia, value),
+                  ),
+                ],
+                _LocalPagination(
+                  count: page.count,
+                  pageSize: _pageSize,
+                  page: _triviaPage,
+                  onPageChanged: (index) {
+                    _triviaPage = index;
+                    _reloadTrivias();
+                  },
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _GamificationSummary {
+  final int achievementCount;
+  final int triviaCount;
+  final List<Map<String, dynamic>> trivias;
+
+  const _GamificationSummary({
+    required this.achievementCount,
+    required this.triviaCount,
+    required this.trivias,
+  });
+
+  int get activeCount =>
+      trivias.where((trivia) => trivia['is_active'] != false).length;
+
+  Map<String, int> countBy(String field) {
+    final counts = <String, int>{};
+    for (final trivia in trivias) {
+      final value = trivia[field]?.toString() ?? '';
+      if (value.trim().isEmpty) continue;
+      counts[value] = (counts[value] ?? 0) + 1;
+    }
+    return counts;
+  }
+}
+
+class _AchievementCard extends StatelessWidget {
+  final Map<String, dynamic> achievement;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
+
+  const _AchievementCard({
+    super.key,
+    required this.achievement,
+    required this.onEdit,
+    required this.onDelete,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final description = achievement['description']?.toString().trim() ?? '';
+    return Container(
+      height: 112,
+      padding: const EdgeInsets.fromLTRB(16, 16, 6, 16),
+      decoration: AppTheme.cardDecoration(),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              color: AppColors.primaryLight,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(
+              Icons.military_tech_outlined,
+              size: 23,
+              color: AppColors.primary,
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  achievement['name']?.toString() ?? 'Logro',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: AppColors.textPrimary,
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  description.isEmpty ? 'Sin descripción' : description,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTheme.bodyStyle().copyWith(height: 1.3),
+                ),
+              ],
+            ),
+          ),
+          PopupMenuButton<VoidCallback>(
+            tooltip: 'Acciones del logro',
+            color: AppColors.surface,
+            icon: Icon(
+              Icons.more_vert_rounded,
+              size: 20,
+              color: AppColors.textSecondary,
+            ),
+            onSelected: (action) => action(),
+            itemBuilder: (context) => [
+              PopupMenuItem(value: onEdit, child: const Text('Editar')),
+              PopupMenuItem(
+                value: onDelete,
+                child: Text(
+                  'Eliminar',
+                  style: TextStyle(color: AppColors.error),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TriviaRow extends StatelessWidget {
+  final Map<String, dynamic> trivia;
+  final String difficulty;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
+  final ValueChanged<bool> onActiveChanged;
+
+  const _TriviaRow({
+    super.key,
+    required this.trivia,
+    required this.difficulty,
+    required this.onEdit,
+    required this.onDelete,
+    required this.onActiveChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final options = trivia['options'] is List
+        ? trivia['options'] as List
+        : const [];
+    final correct = (trivia['correct_answer'] as num?)?.toInt() ?? -1;
+    final answer = correct >= 0 && correct < options.length
+        ? options[correct].toString()
+        : null;
+    final isActive = trivia['is_active'] != false;
+    final category = trivia['category']?.toString().trim() ?? '';
+
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          trivia['question']?.toString() ?? '',
+          style: TextStyle(
+            color: isActive ? AppColors.textPrimary : AppColors.textSecondary,
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            _TriviaTag(category.isEmpty ? 'General' : category),
+            _TriviaTag(difficulty),
+            _TriviaTag('${options.length} opciones'),
+            if (answer != null)
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.check_circle_outline_rounded,
+                    size: 16,
+                    color: AppColors.success,
+                  ),
+                  const SizedBox(width: 5),
+                  Flexible(
+                    child: Text(
+                      answer,
+                      style: TextStyle(
+                        color: AppColors.textPrimary,
+                        fontSize: 12.5,
+                      ),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  final search = TextField(
-                    controller: _triviaSearchController,
-                    onChanged: (_) {
-                      _triviaDebounce?.cancel();
-                      _triviaDebounce = Timer(
-                        const Duration(milliseconds: 400),
-                        () {
-                          _triviaPage = 0;
-                          _reloadTrivias();
-                        },
-                      );
-                    },
-                    style: TextStyle(color: AppColors.textPrimary),
-                    decoration: InputDecoration(
-                      hintText: 'Buscar trivias...',
-                      prefixIcon: Icon(
-                        Icons.search,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                  );
-                  final difficultyFilter = DropdownButtonFormField<String>(
-                    initialValue: _difficulty,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Dificultad',
-                      isDense: true,
-                    ),
-                    items: const [
-                      DropdownMenuItem(value: 'Todas', child: Text('Todas')),
-                      DropdownMenuItem(value: 'facil', child: Text('Fácil')),
-                      DropdownMenuItem(value: 'medio', child: Text('Media')),
-                      DropdownMenuItem(
-                        value: 'dificil',
-                        child: Text('Difícil'),
-                      ),
-                    ],
-                    onChanged: (value) {
-                      if (value == null) return;
-                      _difficulty = value;
-                      _triviaPage = 0;
-                      _reloadTrivias();
-                    },
-                  );
-                  final statusFilter = DropdownButtonFormField<String>(
-                    initialValue: _triviaStatus,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Estado',
-                      isDense: true,
-                    ),
-                    items: const [
-                      DropdownMenuItem(value: 'Todas', child: Text('Todos')),
-                      DropdownMenuItem(
-                        value: 'Activas',
-                        child: Text('Activas'),
-                      ),
-                      DropdownMenuItem(
-                        value: 'Desactivadas',
-                        child: Text('Desactivadas'),
-                      ),
-                    ],
-                    onChanged: (value) {
-                      if (value == null) return;
-                      _triviaStatus = value;
-                      _triviaPage = 0;
-                      _reloadTrivias();
-                    },
-                  );
-
-                  if (constraints.maxWidth < 680) {
-                    return Column(
-                      children: [
-                        search,
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            Expanded(child: difficultyFilter),
-                            const SizedBox(width: 8),
-                            Expanded(child: statusFilter),
-                          ],
-                        ),
-                      ],
-                    );
-                  }
-
-                  return Row(
-                    children: [
-                      Expanded(child: search),
-                      const SizedBox(width: 12),
-                      SizedBox(width: 160, child: difficultyFilter),
-                      const SizedBox(width: 8),
-                      SizedBox(width: 170, child: statusFilter),
-                    ],
-                  );
-                },
-              ),
-              const SizedBox(height: 12),
-              FutureBuilder<AdminPageResult>(
-                future: _triviasFuture,
-                builder: (context, snapshot) {
-                  if (snapshot.connectionState == ConnectionState.waiting) {
-                    return Padding(
-                      padding: EdgeInsets.symmetric(vertical: 24),
-                      child: Center(
-                        child: CircularProgressIndicator(
-                          color: AppColors.primary,
-                        ),
-                      ),
-                    );
-                  }
-                  if (snapshot.hasError) {
-                    return _ErrorState(
-                      message: 'No se pudieron cargar las trivias.',
-                      onRetry: _reloadTrivias,
-                    );
-                  }
-
-                  final page = snapshot.data ?? const AdminPageResult.empty();
-                  if (page.count == 0) {
-                    return const _EmptyState(
-                      icon: Icons.quiz_outlined,
-                      message: 'No hay trivias que coincidan con el filtro.',
-                    );
-                  }
-
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _pageTabs(
-                        count: page.count,
-                        currentPage: _triviaPage,
-                        onPageChanged: (pageIndex) {
-                          _triviaPage = pageIndex;
-                          _reloadTrivias();
-                        },
-                      ),
-                      Container(
-                        decoration: AppTheme.cardDecoration(),
-                        child: ListView.separated(
-                          itemCount: page.items.length,
-                          shrinkWrap: true,
-                          physics: const NeverScrollableScrollPhysics(),
-                          separatorBuilder: (_, _) =>
-                              Divider(color: AppColors.divider, height: 1),
-                          itemBuilder: (context, index) {
-                            final trivia = page.items[index];
-                            final options = trivia['options'] is List
-                                ? List<String>.from(trivia['options'] as List)
-                                : const <String>[];
-                            final correctIndex =
-                                (trivia['correct_answer'] as num?)?.toInt() ??
-                                -1;
-                            final correctOption =
-                                correctIndex >= 0 &&
-                                    correctIndex < options.length
-                                ? options[correctIndex]
-                                : null;
-                            final isActive = trivia['is_active'] != false;
-                            return ListTile(
-                              dense: true,
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 4,
-                              ),
-                              title: Text(
-                                trivia['question']?.toString() ?? '',
-                                style: TextStyle(
-                                  color: isActive
-                                      ? AppColors.textPrimary
-                                      : AppColors.textSecondary,
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 13,
-                                ),
-                              ),
-                              subtitle: Padding(
-                                padding: const EdgeInsets.only(top: 5),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      'Categoría: ${trivia['category'] ?? 'General'} · ${trivia['difficulty'] ?? 'facil'} · ${options.length} opciones',
-                                      style: TextStyle(
-                                        color: AppColors.textSecondary,
-                                        fontSize: 12,
-                                      ),
-                                    ),
-                                    if (correctOption != null)
-                                      Text(
-                                        'Correcta: $correctOption',
-                                        style: TextStyle(
-                                          color: AppColors.primary,
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                              ),
-                              leading: Icon(
-                                isActive
-                                    ? Icons.quiz_outlined
-                                    : Icons.do_not_disturb_on_outlined,
-                                color: isActive
-                                    ? AppColors.primary
-                                    : AppColors.textSecondary,
-                              ),
-                              trailing: Wrap(
-                                crossAxisAlignment: WrapCrossAlignment.center,
-                                spacing: 4,
-                                children: [
-                                  IconButton(
-                                    tooltip: 'Editar pregunta',
-                                    onPressed: () => _editTrivia(trivia),
-                                    icon: Icon(
-                                      Icons.edit_outlined,
-                                      color: AppColors.textSecondary,
-                                    ),
-                                  ),
-                                  Switch.adaptive(
-                                    value: isActive,
-                                    activeTrackColor: AppColors.primary,
-                                    onChanged: (value) =>
-                                        _setTriviaActive(trivia, value),
-                                  ),
-                                  PopupMenuButton<String>(
-                                    tooltip: 'Más acciones',
-                                    onSelected: (action) {
-                                      if (action == 'delete') {
-                                        _deleteTrivia(trivia);
-                                      }
-                                    },
-                                    itemBuilder: (context) => const [
-                                      PopupMenuItem(
-                                        value: 'delete',
-                                        child: Text('Eliminar'),
-                                      ),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-                    ],
-                  );
-                },
-              ),
-            ],
           ],
         ),
+      ],
+    );
+    final actions = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(isActive ? 'Activa' : 'Desactivada', style: AppTheme.bodyStyle()),
+        const SizedBox(width: 6),
+        Transform.scale(
+          scale: 0.8,
+          child: Switch(
+            value: isActive,
+            activeTrackColor: AppColors.primary,
+            onChanged: onActiveChanged,
+          ),
+        ),
+        IconButton(
+          tooltip: 'Editar pregunta',
+          onPressed: onEdit,
+          color: AppColors.textSecondary,
+          icon: const Icon(Icons.edit_outlined, size: 18),
+        ),
+        IconButton(
+          tooltip: 'Eliminar pregunta',
+          onPressed: onDelete,
+          color: AppColors.error,
+          icon: const Icon(Icons.delete_outline, size: 18),
+        ),
+      ],
+    );
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+      child: LayoutBuilder(
+        builder: (context, constraints) => constraints.maxWidth < 620
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [content, actions],
+              )
+            : Row(
+                children: [
+                  Expanded(child: content),
+                  const SizedBox(width: 16),
+                  actions,
+                ],
+              ),
+      ),
+    );
+  }
+}
+
+class _TriviaTag extends StatelessWidget {
+  final String text;
+
+  const _TriviaTag(this.text);
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceElevated,
+        borderRadius: BorderRadius.circular(7),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
       ),
     );
   }
@@ -787,6 +1045,7 @@ class _AchievementEditorDialog extends StatefulWidget {
 class _AchievementEditorDialogState extends State<_AchievementEditorDialog> {
   late final TextEditingController _nameController;
   late final TextEditingController _descriptionController;
+  String? _nameError;
 
   @override
   void initState() {
@@ -821,7 +1080,14 @@ class _AchievementEditorDialogState extends State<_AchievementEditorDialog> {
           children: [
             TextField(
               controller: _nameController,
-              decoration: const InputDecoration(labelText: 'Nombre'),
+              autofocus: true,
+              onChanged: (_) {
+                if (_nameError != null) setState(() => _nameError = null);
+              },
+              decoration: InputDecoration(
+                labelText: 'Nombre',
+                errorText: _nameError,
+              ),
             ),
             const SizedBox(height: 12),
             TextField(
@@ -841,7 +1107,10 @@ class _AchievementEditorDialogState extends State<_AchievementEditorDialog> {
         FilledButton(
           onPressed: () {
             final name = _nameController.text.trim();
-            if (name.isEmpty) return;
+            if (name.isEmpty) {
+              setState(() => _nameError = 'Escribe un nombre para el logro.');
+              return;
+            }
             Navigator.pop(context, {
               'name': name,
               'description': _descriptionController.text.trim(),
