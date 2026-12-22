@@ -33,6 +33,8 @@ class _ActionIconButton extends StatelessWidget {
   }
 }
 
+enum _DetectionSort { species, explorer, confidence, date }
+
 class _DetectionsTab extends StatefulWidget {
   final Future<List<Map<String, dynamic>>> detectionsFuture;
   final ValueChanged<Map<String, dynamic>> onViewDetail;
@@ -65,8 +67,10 @@ class _DetectionsTabState extends State<_DetectionsTab> {
   String _selectedEvidence = _all;
   DateTimeRange? _customDateRange;
   int _page = 0;
-  bool _filtersExpanded = false;
-  Key _searchFieldKey = UniqueKey();
+  bool _showMoreFilters = false;
+  _DetectionSort _sort = _DetectionSort.date;
+  bool _sortAscending = false;
+  final TextEditingController _searchController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   late Future<List<ChileRegion>> _regionsFuture;
 
@@ -78,6 +82,7 @@ class _DetectionsTabState extends State<_DetectionsTab> {
 
   @override
   void dispose() {
+    _searchController.dispose();
     _scrollController.dispose();
     super.dispose();
   }
@@ -104,13 +109,12 @@ class _DetectionsTabState extends State<_DetectionsTab> {
       _selectedConfidence = _all;
       _selectedEvidence = _all;
       _customDateRange = null;
-      _searchFieldKey = UniqueKey();
+      _searchController.clear();
       _page = 0;
     });
   }
 
-  Future<void> _selectDatePreset(String? preset) async {
-    if (preset == null) return;
+  Future<void> _selectDatePreset(String preset) async {
     if (preset != 'custom') {
       _updateFilters(() {
         _selectedDatePreset = preset;
@@ -166,8 +170,10 @@ class _DetectionsTabState extends State<_DetectionsTab> {
 
   List<Map<String, dynamic>> _filterDetections(
     List<Map<String, dynamic>> detections,
-    List<ChileRegion> regions,
-  ) {
+    List<ChileRegion> regions, {
+    bool ignoreConfidence = false,
+  }) {
+    final selectedConfidence = ignoreConfidence ? _all : _selectedConfidence;
     final dateBounds = _dateBounds();
     return detections.where((detection) {
       final species = detection['species'] as Map<String, dynamic>?;
@@ -217,21 +223,8 @@ class _DetectionsTabState extends State<_DetectionsTab> {
       if (_selectedEvidence == 'with_photo' && !hasPhoto) return false;
       if (_selectedEvidence == 'without_photo' && hasPhoto) return false;
 
-      final rawConfidence = detection['confidence'];
-      final confidence = _normalizeConfidence(rawConfidence);
-      if (_selectedConfidence == 'high' &&
-          (rawConfidence == null || confidence < 80)) {
-        return false;
-      }
-      if (_selectedConfidence == 'medium' &&
-          (rawConfidence == null || confidence < 60 || confidence >= 80)) {
-        return false;
-      }
-      if (_selectedConfidence == 'low' &&
-          (rawConfidence == null || confidence >= 60)) {
-        return false;
-      }
-      if (_selectedConfidence == 'unavailable' && rawConfidence != null) {
+      if (selectedConfidence != _all &&
+          _confidenceLevel(detection) != selectedConfidence) {
         return false;
       }
 
@@ -280,292 +273,340 @@ class _DetectionsTabState extends State<_DetectionsTab> {
     return 'spring';
   }
 
-  List<DropdownMenuItem<String>> _dropdownItems(
+  String _confidenceLevel(Map<String, dynamic> detection) {
+    if (detection['confidence'] == null) return 'unavailable';
+    final confidence = _normalizeConfidence(detection['confidence']);
+    if (confidence >= 80) return 'high';
+    if (confidence >= 60) return 'medium';
+    return 'low';
+  }
+
+  void _sortBy(_DetectionSort sort) {
+    _updateFilters(() {
+      if (_sort == sort) {
+        _sortAscending = !_sortAscending;
+        return;
+      }
+      _sort = sort;
+      // Los textos parten en la A; fecha y confianza, en el valor más alto.
+      _sortAscending =
+          sort == _DetectionSort.species || sort == _DetectionSort.explorer;
+    });
+  }
+
+  List<Map<String, dynamic>> _sortDetections(
+    List<Map<String, dynamic>> detections,
+  ) {
+    String text(Map<String, dynamic> item, String relation, String field) =>
+        (item[relation] as Map<String, dynamic>?)?[field]
+            ?.toString()
+            .toLowerCase() ??
+        '';
+    int byDate(Map<String, dynamic> a, Map<String, dynamic> b) =>
+        (a['created_at']?.toString() ?? '').compareTo(
+          b['created_at']?.toString() ?? '',
+        );
+
+    return [...detections]..sort((a, b) {
+      final order = switch (_sort) {
+        _DetectionSort.species => text(
+          a,
+          'species',
+          'name_common',
+        ).compareTo(text(b, 'species', 'name_common')),
+        _DetectionSort.explorer => text(
+          a,
+          'profiles',
+          'username',
+        ).compareTo(text(b, 'profiles', 'username')),
+        _DetectionSort.confidence => _normalizeConfidence(
+          a['confidence'],
+        ).compareTo(_normalizeConfidence(b['confidence'])),
+        _DetectionSort.date => byDate(a, b),
+      };
+      // Los empates muestran primero lo más reciente.
+      if (order == 0) return byDate(b, a);
+      return _sortAscending ? order : -order;
+    });
+  }
+
+  Map<String, String> _sortedOptions(
     String allLabel,
     Map<String, String> options,
   ) {
-    final sortedOptions = options.entries.toList()
+    final sorted = options.entries.toList()
       ..sort((a, b) => a.value.toLowerCase().compareTo(b.value.toLowerCase()));
-    return [
-      DropdownMenuItem(value: _all, child: Text(allLabel)),
-      ...sortedOptions.map(
-        (entry) => DropdownMenuItem(
-          value: entry.key,
-          child: Text(entry.value, overflow: TextOverflow.ellipsis),
-        ),
-      ),
-    ];
+    return {_all: allLabel, ...Map.fromEntries(sorted)};
   }
 
-  Widget _filterDropdown({
-    required String label,
-    required String value,
-    required List<DropdownMenuItem<String>> items,
-    required ValueChanged<String?> onChanged,
-  }) {
-    final availableValues = items.map((item) => item.value).toSet();
-    final safeValue = availableValues.contains(value) ? value : _all;
-    return InputDecorator(
-      decoration: InputDecoration(
-        labelText: label,
-        labelStyle: TextStyle(color: AppColors.textSecondary, fontSize: 12),
-        isDense: true,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
-      ),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<String>(
-          value: safeValue,
-          isExpanded: true,
-          iconSize: 18,
-          style: TextStyle(color: AppColors.textPrimary, fontSize: 13),
-          items: items,
-          onChanged: onChanged,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildFilters(
+  Widget _buildToolbar(
     List<Map<String, dynamic>> detections,
+    List<Map<String, dynamic>> filtered,
     List<ChileRegion> regions,
   ) {
     final speciesOptions = <String, String>{};
     final habitatOptions = <String, String>{};
-
     for (final detection in detections) {
       final species = detection['species'] as Map<String, dynamic>?;
       final speciesId = detection['species_id']?.toString() ?? _withoutValue;
-      final speciesName =
-          species?['name_common']?.toString().trim() ?? 'Sin clasificar';
+      final speciesName = species?['name_common']?.toString().trim() ?? '';
       speciesOptions[speciesId] = speciesName.isEmpty
           ? 'Sin clasificar'
           : speciesName;
 
-      final habitat = species?['habitat']?.toString().trim();
-      habitatOptions[habitat == null || habitat.isEmpty
-          ? _withoutValue
-          : habitat] = habitat == null || habitat.isEmpty
-          ? 'No especificado'
-          : habitat;
+      final habitat = species?['habitat']?.toString().trim() ?? '';
+      habitatOptions[habitat.isEmpty ? _withoutValue : habitat] =
+          habitat.isEmpty ? 'No especificado' : habitat;
     }
 
-    final zoneOptions = <String, String>{
+    final range = _customDateRange;
+    final zoneOptions = {
+      _all: 'Todas las zonas',
       'no_gps': 'Sin ubicación GPS',
       'outside_map': 'Fuera de zonas cartografiadas',
       for (final region in regions) region.name: region.name,
     };
-    final activeFilters = <String>[];
-    if (_selectedSpecies != _all) {
-      activeFilters.add(speciesOptions[_selectedSpecies] ?? 'Especie');
-    }
-    if (_selectedHabitat != _all) {
-      activeFilters.add(habitatOptions[_selectedHabitat] ?? 'Hábitat');
-    }
-    if (_selectedZone != _all) {
-      activeFilters.add(zoneOptions[_selectedZone] ?? _selectedZone);
-    }
-    if (_selectedDatePreset != _all) {
-      final customRange = _customDateRange;
-      activeFilters.add(
-        _selectedDatePreset == 'custom'
-            ? customRange == null
-                  ? 'Rango personalizado'
-                  : '${_formatFilterDate(customRange.start)} – ${_formatFilterDate(customRange.end)}'
-            : 'Últimos $_selectedDatePreset días',
-      );
-    }
-    if (_selectedSeason != _all) {
-      activeFilters.add(_seasonLabel(_selectedSeason));
-    }
-    if (_selectedConfidence != _all) {
-      activeFilters.add(_confidenceLabel(_selectedConfidence));
-    }
-    if (_selectedEvidence != _all) {
-      activeFilters.add(
-        _selectedEvidence == 'with_photo' ? 'Con foto' : 'Sin foto',
-      );
-    }
-    if (_searchQuery.isNotEmpty) activeFilters.add('Búsqueda: $_searchQuery');
+    const seasonOptions = {
+      _all: 'Todas',
+      'summer': 'Verano',
+      'autumn': 'Otoño',
+      'winter': 'Invierno',
+      'spring': 'Primavera',
+    };
+    const evidenceOptions = {
+      _all: 'Todas',
+      'with_photo': 'Con foto',
+      'without_photo': 'Sin foto',
+    };
+    final dateOptions = {
+      _all: 'Cualquier fecha',
+      '7': 'Últimos 7 días',
+      '30': 'Últimos 30 días',
+      '90': 'Últimos 90 días',
+      'custom': _selectedDatePreset == 'custom' && range != null
+          ? '${_formatFilterDate(range.start)} a '
+                '${_formatFilterDate(range.end)}'
+          : 'Elegir fechas',
+    };
 
-    final filters = <Widget>[
-      _filterDropdown(
-        label: 'Especie',
-        value: _selectedSpecies,
-        items: _dropdownItems('Todas las especies', speciesOptions),
-        onChanged: (value) =>
-            _updateFilters(() => _selectedSpecies = value ?? _all),
-      ),
-      _filterDropdown(
-        label: 'Zona exacta del mapa',
-        value: _selectedZone,
-        items: _dropdownItems('Todas las zonas', zoneOptions),
-        onChanged: (value) =>
-            _updateFilters(() => _selectedZone = value ?? _all),
-      ),
-      _filterDropdown(
-        label: 'Fecha',
-        value: _selectedDatePreset,
-        items: const [
-          DropdownMenuItem(value: _all, child: Text('Cualquier fecha')),
-          DropdownMenuItem(value: '7', child: Text('Últimos 7 días')),
-          DropdownMenuItem(value: '30', child: Text('Últimos 30 días')),
-          DropdownMenuItem(value: '90', child: Text('Últimos 90 días')),
-          DropdownMenuItem(value: 'custom', child: Text('Rango personalizado')),
-        ],
-        onChanged: _selectDatePreset,
-      ),
-      _filterDropdown(
-        label: 'Hábitat',
-        value: _selectedHabitat,
-        items: _dropdownItems('Todos los hábitats', habitatOptions),
-        onChanged: (value) =>
-            _updateFilters(() => _selectedHabitat = value ?? _all),
-      ),
-      _filterDropdown(
-        label: 'Temporada',
-        value: _selectedSeason,
-        items: const [
-          DropdownMenuItem(value: _all, child: Text('Todas')),
-          DropdownMenuItem(value: 'summer', child: Text('Verano')),
-          DropdownMenuItem(value: 'autumn', child: Text('Otoño')),
-          DropdownMenuItem(value: 'winter', child: Text('Invierno')),
-          DropdownMenuItem(value: 'spring', child: Text('Primavera')),
-        ],
-        onChanged: (value) =>
-            _updateFilters(() => _selectedSeason = value ?? _all),
-      ),
-      _filterDropdown(
-        label: 'Confianza IA',
-        value: _selectedConfidence,
-        items: const [
-          DropdownMenuItem(value: _all, child: Text('Cualquier nivel')),
-          DropdownMenuItem(value: 'high', child: Text('Alta · 80% o más')),
-          DropdownMenuItem(value: 'medium', child: Text('Media · 60–79%')),
-          DropdownMenuItem(value: 'low', child: Text('Baja · menos de 60%')),
-          DropdownMenuItem(value: 'unavailable', child: Text('Sin dato')),
-        ],
-        onChanged: (value) =>
-            _updateFilters(() => _selectedConfidence = value ?? _all),
-      ),
-      _filterDropdown(
-        label: 'Evidencia',
-        value: _selectedEvidence,
-        items: const [
-          DropdownMenuItem(value: _all, child: Text('Todas')),
-          DropdownMenuItem(value: 'with_photo', child: Text('Con foto')),
-          DropdownMenuItem(value: 'without_photo', child: Text('Sin foto')),
-        ],
-        onChanged: (value) =>
-            _updateFilters(() => _selectedEvidence = value ?? _all),
-      ),
-    ];
+    final secondaryCount = [
+      _selectedHabitat,
+      _selectedSeason,
+      _selectedEvidence,
+    ].where((value) => value != _all).length;
 
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: AppTheme.cardDecoration(),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            alignment: WrapAlignment.spaceBetween,
-            children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    'Filtros de avistamientos',
-                    style: TextStyle(
-                      color: AppColors.textPrimary,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    '${activeFilters.length} activos',
-                    style: TextStyle(
-                      color: AppColors.textSecondary,
-                      fontSize: 12,
-                    ),
-                  ),
-                ],
-              ),
-              TextButton.icon(
-                onPressed: activeFilters.isEmpty ? null : _clearFilters,
-                icon: const Icon(Icons.restart_alt_rounded, size: 17),
-                label: const Text('Limpiar filtros'),
-              ),
-              TextButton(
-                onPressed: () =>
-                    setState(() => _filtersExpanded = !_filtersExpanded),
-                child: Text(
-                  _filtersExpanded ? 'Ocultar filtros' : 'Mostrar filtros',
-                ),
-              ),
-            ],
+    return PanelToolbar(
+      search: PanelSearchField(
+        controller: _searchController,
+        hint: 'Buscar especie, explorador, hábitat, región o coordenadas',
+        onChanged: (query) =>
+            _updateFilters(() => _searchQuery = query.toLowerCase().trim()),
+      ),
+      trailing: [
+        FilledButton.icon(
+          onPressed: filtered.isEmpty ? null : () => _exportToCSV(filtered),
+          style: FilledButton.styleFrom(
+            backgroundColor: AppColors.primary,
+            foregroundColor: Colors.white,
+            minimumSize: const Size(0, 44),
           ),
-          if (_filtersExpanded) ...[
-            const SizedBox(height: 10),
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final columnCount = constraints.maxWidth >= 1200
-                    ? 4
-                    : constraints.maxWidth >= 860
-                    ? 3
-                    : constraints.maxWidth >= 540
-                    ? 2
-                    : 1;
-                const spacing = 8.0;
-                final itemWidth =
-                    (constraints.maxWidth - spacing * (columnCount - 1)) /
-                    columnCount;
-                return Wrap(
-                  spacing: spacing,
-                  runSpacing: spacing,
-                  children: filters
-                      .map(
-                        (filter) => SizedBox(
-                          width: itemWidth,
-                          height: 62,
-                          child: filter,
-                        ),
-                      )
-                      .toList(),
-                );
-              },
-            ),
-          ],
-          if (activeFilters.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 6,
-              runSpacing: 4,
-              children: activeFilters
-                  .map(
-                    (label) => Chip(
-                      label: Text(label),
-                      visualDensity: VisualDensity.compact,
-                      padding: EdgeInsets.zero,
-                    ),
-                  )
-                  .toList(),
-            ),
-          ],
+          icon: const Icon(Icons.download_rounded, size: 18),
+          label: const Text('Exportar resultados'),
+        ),
+      ],
+      filters: [
+        PanelFilter<String>(
+          label: 'Especie',
+          icon: Icons.pets_outlined,
+          value: _selectedSpecies,
+          defaultValue: _all,
+          options: _sortedOptions('Todas las especies', speciesOptions),
+          onChanged: (value) => _updateFilters(() => _selectedSpecies = value),
+        ),
+        PanelFilter<String>(
+          label: 'Fecha',
+          icon: Icons.calendar_month_outlined,
+          value: _selectedDatePreset,
+          defaultValue: _all,
+          options: dateOptions,
+          onChanged: _selectDatePreset,
+        ),
+        PanelFilter<String>(
+          label: 'Zona',
+          icon: Icons.location_on_outlined,
+          value: _selectedZone,
+          defaultValue: _all,
+          options: zoneOptions,
+          onChanged: (value) => _updateFilters(() => _selectedZone = value),
+        ),
+        PanelFilter<String>(
+          label: 'Confianza IA',
+          icon: Icons.auto_awesome_outlined,
+          value: _selectedConfidence,
+          defaultValue: _all,
+          options: const {
+            _all: 'Cualquier nivel',
+            'high': 'Alta, 80% o más',
+            'medium': 'Media, 60 a 79%',
+            'low': 'Baja, menos de 60%',
+            'unavailable': 'Sin dato',
+          },
+          onChanged: (value) =>
+              _updateFilters(() => _selectedConfidence = value),
+        ),
+        if (_showMoreFilters) ...[
+          PanelFilter<String>(
+            label: 'Hábitat',
+            icon: Icons.forest_outlined,
+            value: _selectedHabitat,
+            defaultValue: _all,
+            options: _sortedOptions('Todos los hábitats', habitatOptions),
+            onChanged: (value) =>
+                _updateFilters(() => _selectedHabitat = value),
+          ),
+          PanelFilter<String>(
+            label: 'Temporada',
+            icon: Icons.wb_sunny_outlined,
+            value: _selectedSeason,
+            defaultValue: _all,
+            options: seasonOptions,
+            onChanged: (value) => _updateFilters(() => _selectedSeason = value),
+          ),
+          PanelFilter<String>(
+            label: 'Evidencia',
+            icon: Icons.photo_camera_outlined,
+            value: _selectedEvidence,
+            defaultValue: _all,
+            options: evidenceOptions,
+            onChanged: (value) =>
+                _updateFilters(() => _selectedEvidence = value),
+          ),
         ],
-      ),
+        SizedBox(
+          height: 38,
+          child: TextButton.icon(
+            onPressed: () =>
+                setState(() => _showMoreFilters = !_showMoreFilters),
+            icon: Icon(
+              _showMoreFilters ? Icons.remove_rounded : Icons.tune_rounded,
+              size: 17,
+            ),
+            label: Text(
+              _showMoreFilters
+                  ? 'Menos filtros'
+                  : secondaryCount == 0
+                  ? 'Más filtros'
+                  : 'Más filtros ($secondaryCount)',
+            ),
+          ),
+        ),
+      ],
+      resultLabel: filtered.length == detections.length
+          ? '${detections.length} avistamientos'
+          : '${filtered.length} de ${detections.length} avistamientos',
+      activeFilters: [
+        if (_searchQuery.isNotEmpty)
+          (
+            label: 'Búsqueda: $_searchQuery',
+            onRemove: () => _updateFilters(() {
+              _searchQuery = '';
+              _searchController.clear();
+            }),
+          ),
+        if (_selectedSpecies != _all)
+          (
+            label: speciesOptions[_selectedSpecies] ?? 'Especie',
+            onRemove: () => _updateFilters(() => _selectedSpecies = _all),
+          ),
+        if (_selectedDatePreset != _all)
+          (
+            label: dateOptions[_selectedDatePreset]!,
+            onRemove: () => _selectDatePreset(_all),
+          ),
+        if (_selectedZone != _all)
+          (
+            label: zoneOptions[_selectedZone] ?? _selectedZone,
+            onRemove: () => _updateFilters(() => _selectedZone = _all),
+          ),
+        if (_selectedConfidence != _all)
+          (
+            label: _confidenceLabel(_selectedConfidence),
+            onRemove: () => _updateFilters(() => _selectedConfidence = _all),
+          ),
+        if (_selectedHabitat != _all)
+          (
+            label: habitatOptions[_selectedHabitat] ?? 'Hábitat',
+            onRemove: () => _updateFilters(() => _selectedHabitat = _all),
+          ),
+        if (_selectedSeason != _all)
+          (
+            label: seasonOptions[_selectedSeason]!,
+            onRemove: () => _updateFilters(() => _selectedSeason = _all),
+          ),
+        if (_selectedEvidence != _all)
+          (
+            label: evidenceOptions[_selectedEvidence]!,
+            onRemove: () => _updateFilters(() => _selectedEvidence = _all),
+          ),
+      ],
+      onClear: _clearFilters,
+      footer: _buildConfidenceSummary(detections, regions),
     );
   }
 
-  String _seasonLabel(String season) => switch (season) {
-    'summer' => 'Verano',
-    'autumn' => 'Otoño',
-    'winter' => 'Invierno',
-    'spring' => 'Primavera',
-    _ => season,
-  };
+  /// Reparto por confianza. Cada nivel se puede presionar para filtrar.
+  Widget _buildConfidenceSummary(
+    List<Map<String, dynamic>> detections,
+    List<ChileRegion> regions,
+  ) {
+    final counts = <String, int>{};
+    for (final detection in _filterDetections(
+      detections,
+      regions,
+      ignoreConfidence: true,
+    )) {
+      final level = _confidenceLevel(detection);
+      counts[level] = (counts[level] ?? 0) + 1;
+    }
+    if (counts.isEmpty) return const SizedBox.shrink();
+
+    final colors = {
+      'high': AppColors.confidenceHigh,
+      'medium': AppColors.confidenceMedium,
+      'low': AppColors.confidenceLow,
+      if (counts.containsKey('unavailable')) 'unavailable': AppColors.textMuted,
+    };
+    return PanelSegmentedBar(
+      inline: true,
+      segments: [
+        for (final entry in colors.entries)
+          PanelSegment(
+            label: _confidenceLabel(entry.key),
+            value: counts[entry.key] ?? 0,
+            color: entry.value,
+            selected: _selectedConfidence == entry.key,
+            onTap: () => _updateFilters(
+              () => _selectedConfidence = _selectedConfidence == entry.key
+                  ? _all
+                  : entry.key,
+            ),
+          ),
+      ],
+    );
+  }
+
+  String? _regionName(
+    Map<String, dynamic> detection,
+    List<ChileRegion> regions,
+  ) {
+    final latitude = detection['location_lat'];
+    final longitude = detection['location_lng'];
+    if (latitude is! num || longitude is! num) return null;
+    return findChileRegionContaining(
+      LatLng(latitude.toDouble(), longitude.toDouble()),
+      regions,
+    )?.name;
+  }
 
   String _confidenceLabel(String confidence) => switch (confidence) {
     'high' => 'Confianza alta',
@@ -616,7 +657,9 @@ class _DetectionsTabState extends State<_DetectionsTab> {
             }
 
             final regions = regionSnapshot.data ?? const <ChileRegion>[];
-            final filtered = _filterDetections(allDetections, regions);
+            final filtered = _sortDetections(
+              _filterDetections(allDetections, regions),
+            );
             return _buildResults(context, allDetections, filtered, regions);
           },
         );
@@ -639,161 +682,125 @@ class _DetectionsTabState extends State<_DetectionsTab> {
         : filtered.length;
     final pageDetections = filtered.sublist(start, end);
 
-    final exportButton = ElevatedButton.icon(
-      onPressed: filtered.isEmpty ? null : () => _exportToCSV(filtered),
-      style: ElevatedButton.styleFrom(
-        backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
-        elevation: 0,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-      ),
-      icon: const Icon(Icons.download_rounded, size: 18),
-      label: const Text('Exportar filtrados'),
+    final wide = MediaQuery.sizeOf(context).width >= 900;
+    Widget sortHeader(String label, _DetectionSort sort) => PanelSortHeader(
+      label: label,
+      active: _sort == sort,
+      ascending: _sortAscending,
+      onTap: () => _sortBy(sort),
     );
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final filterBar = FilterBar(
-              key: _searchFieldKey,
-              searchHint: 'Buscar especie, explorador, hábitat o coordenadas',
-              onSearchChanged: (query) => _updateFilters(
-                () => _searchQuery = query.toLowerCase().trim(),
-              ),
-              totalCount: filtered.length,
-            );
-            if (constraints.maxWidth < 700) {
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [filterBar, const SizedBox(height: 10), exportButton],
-              );
-            }
-            return Row(
-              children: [
-                Expanded(child: filterBar),
-                const SizedBox(width: 12),
-                exportButton,
-              ],
-            );
-          },
-        ),
-        const SizedBox(height: 10),
-        _buildFilters(allDetections, regions),
-        const SizedBox(height: 12),
-        Expanded(
-          child: filtered.isEmpty
-              ? const _EmptyState(
-                  icon: Icons.search_off_outlined,
-                  message:
-                      'No hay avistamientos que coincidan con los filtros.',
-                )
-              : Container(
-                  width: double.infinity,
-                  decoration: AppTheme.cardDecoration(),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(AppTheme.cardRadius),
-                    child: Column(
-                      children: [
-                        if (MediaQuery.sizeOf(context).width >= 900)
-                          Container(
-                            // 10 px extra a la derecha, como la lista.
-                            padding: const EdgeInsets.fromLTRB(20, 12, 30, 12),
-                            decoration: BoxDecoration(
-                              color: AppColors.surfaceElevated,
-                              border: Border(
-                                bottom: BorderSide(
-                                  color: AppColors.divider,
-                                  width: 1,
-                                ),
+    return Scrollbar(
+      controller: _scrollController,
+      thumbVisibility: true,
+      thickness: 6,
+      radius: const Radius.circular(4),
+      interactive: true,
+      child: SingleChildScrollView(
+        controller: _scrollController,
+        padding: const EdgeInsets.only(right: 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _buildToolbar(allDetections, filtered, regions),
+            const SizedBox(height: 12),
+            if (filtered.isEmpty)
+              const _EmptyState(
+                icon: Icons.search_off_outlined,
+                message: 'No hay avistamientos que coincidan con los filtros.',
+              )
+            else
+              Container(
+                decoration: AppTheme.cardDecoration(),
+                clipBehavior: Clip.antiAlias,
+                child: Column(
+                  children: [
+                    if (wide)
+                      Container(
+                        height: 44,
+                        padding: const EdgeInsets.symmetric(horizontal: 20),
+                        color: AppColors.surfaceElevated,
+                        child: Row(
+                          children: [
+                            const SizedBox(
+                              width: 64,
+                              child: _TableHeaderLabel('Foto'),
+                            ),
+                            Expanded(
+                              flex: 3,
+                              child: sortHeader(
+                                'Especie',
+                                _DetectionSort.species,
                               ),
                             ),
-                            child: const Row(
-                              children: [
-                                SizedBox(
-                                  width: 64,
-                                  child: _TableHeaderLabel('FOTO'),
-                                ),
-                                Expanded(
-                                  flex: 3,
-                                  child: _TableHeaderLabel('ESPECIE'),
-                                ),
-                                Expanded(
-                                  flex: 2,
-                                  child: _TableHeaderLabel('HÁBITAT'),
-                                ),
-                                Expanded(
-                                  flex: 2,
-                                  child: _TableHeaderLabel('EXPLORADOR'),
-                                ),
-                                Expanded(
-                                  flex: 2,
-                                  child: _TableHeaderLabel('CONFIANZA'),
-                                ),
-                                Expanded(
-                                  flex: 3,
-                                  child: _TableHeaderLabel('UBICACIÓN'),
-                                ),
-                                Expanded(
-                                  flex: 2,
-                                  child: _TableHeaderLabel('FECHA Y HORA'),
-                                ),
-                                SizedBox(
-                                  width: 96,
-                                  child: Align(
-                                    alignment: Alignment.centerRight,
-                                    child: _TableHeaderLabel('ACCIONES'),
-                                  ),
-                                ),
-                              ],
+                            const Expanded(
+                              flex: 3,
+                              child: _TableHeaderLabel('Hábitat'),
                             ),
-                          ),
-                        Expanded(
-                          child: Scrollbar(
-                            controller: _scrollController,
-                            thumbVisibility: true,
-                            thickness: 6,
-                            radius: const Radius.circular(4),
-                            interactive: true,
-                            child: ListView.separated(
-                              controller: _scrollController,
-                              padding: const EdgeInsets.only(right: 10),
-                              itemCount: pageDetections.length,
-                              separatorBuilder: (_, _) => Divider(
-                                color: AppColors.divider.withValues(
-                                  alpha: 0.45,
-                                ),
-                                height: 1,
+                            Expanded(
+                              flex: 2,
+                              child: sortHeader(
+                                'Explorador',
+                                _DetectionSort.explorer,
                               ),
-                              itemBuilder: (context, index) {
-                                final detection = pageDetections[index];
-                                return _ModernDetectionRow(
-                                  detection: detection,
-                                  onViewDetail: () =>
-                                      widget.onViewDetail(detection),
-                                  onDelete: () {
-                                    final id = (detection['id'] as num?)
-                                        ?.toInt();
-                                    if (id != null) widget.onDelete(id);
-                                  },
-                                );
-                              },
                             ),
-                          ),
+                            Expanded(
+                              flex: 2,
+                              child: sortHeader(
+                                'Confianza',
+                                _DetectionSort.confidence,
+                              ),
+                            ),
+                            const Expanded(
+                              flex: 3,
+                              child: _TableHeaderLabel('Ubicación'),
+                            ),
+                            Expanded(
+                              flex: 2,
+                              child: sortHeader('Fecha', _DetectionSort.date),
+                            ),
+                            const SizedBox(
+                              width: 76,
+                              child: _TableHeaderLabel('Acciones'),
+                            ),
+                          ],
                         ),
-                        _LocalPagination(
-                          count: filtered.length,
-                          pageSize: _pageSize,
-                          page: _page,
-                          onPageChanged: (page) => setState(() => _page = page),
+                      ),
+                    for (final (index, detection) in pageDetections.indexed)
+                      Container(
+                        decoration: BoxDecoration(
+                          border: index == 0
+                              ? null
+                              : Border(
+                                  top: BorderSide(color: AppColors.divider),
+                                ),
                         ),
-                      ],
+                        child: _ModernDetectionRow(
+                          key: ValueKey(detection['id']),
+                          detection: detection,
+                          regionName: _regionName(detection, regions),
+                          onViewDetail: () => widget.onViewDetail(detection),
+                          onDelete: () {
+                            final id = (detection['id'] as num?)?.toInt();
+                            if (id != null) widget.onDelete(id);
+                          },
+                        ),
+                      ),
+                    _LocalPagination(
+                      count: filtered.length,
+                      pageSize: _pageSize,
+                      page: _page,
+                      onPageChanged: (page) {
+                        setState(() => _page = page);
+                        _scrollController.jumpTo(0);
+                      },
                     ),
-                  ),
+                  ],
                 ),
+              ),
+          ],
         ),
-      ],
+      ),
     );
   }
 }
@@ -817,9 +824,8 @@ class _TableHeaderLabel extends StatelessWidget {
       text,
       style: TextStyle(
         color: AppColors.textSecondary,
-        fontSize: 11,
+        fontSize: 12,
         fontWeight: FontWeight.w700,
-        letterSpacing: 0.8,
       ),
     );
   }
@@ -827,11 +833,14 @@ class _TableHeaderLabel extends StatelessWidget {
 
 class _ModernDetectionRow extends StatefulWidget {
   final Map<String, dynamic> detection;
+  final String? regionName;
   final VoidCallback onViewDetail;
   final VoidCallback onDelete;
 
   const _ModernDetectionRow({
+    super.key,
     required this.detection,
+    required this.regionName,
     required this.onViewDetail,
     required this.onDelete,
   });
@@ -862,7 +871,10 @@ class _ModernDetectionRowState extends State<_ModernDetectionRow> {
     final hasGps = lat != null && lng != null;
     final coords = hasGps
         ? '${lat.toStringAsFixed(5)}, ${lng.toStringAsFixed(5)}'
-        : 'No disponible';
+        : 'Sin GPS';
+    final place = !hasGps
+        ? 'Sin GPS'
+        : widget.regionName ?? 'Fuera de zonas cartografiadas';
 
     if (MediaQuery.sizeOf(context).width < 900) {
       return InkWell(
@@ -902,7 +914,7 @@ class _ModernDetectionRowState extends State<_ModernDetectionRow> {
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      '$createdAt · $coords',
+                      '$createdAt · $place',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -1020,14 +1032,13 @@ class _ModernDetectionRowState extends State<_ModernDetectionRow> {
 
               // 3. Hábitat
               Expanded(
-                flex: 2,
-                child: Align(
-                  alignment: Alignment.centerLeft,
+                flex: 3,
+                child: Padding(
+                  padding: const EdgeInsets.only(right: 20),
                   child: Text(
-                    species?['habitat']?.toString() ??
-                        'Hábitat no especificado',
+                    species?['habitat']?.toString() ?? 'No especificado',
                     style: AppTheme.bodyStyle(),
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
@@ -1047,6 +1058,7 @@ class _ModernDetectionRowState extends State<_ModernDetectionRow> {
                     Expanded(
                       child: Text(
                         username,
+                        maxLines: 1,
                         style: TextStyle(
                           color: AppColors.textPrimary,
                           fontSize: 13,
@@ -1068,85 +1080,74 @@ class _ModernDetectionRowState extends State<_ModernDetectionRow> {
                 ),
               ),
 
-              // 6. Ubicación GPS en contenedor tipo píldora
+              // 6. Región y coordenadas
               Expanded(
                 flex: 3,
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.surfaceElevated.withValues(alpha: 0.7),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: AppColors.divider.withValues(alpha: 0.7),
+                child: Padding(
+                  padding: const EdgeInsets.only(right: 16),
+                  child: Row(
+                    children: [
+                      Icon(
+                        hasGps
+                            ? Icons.location_on_outlined
+                            : Icons.location_off_outlined,
+                        size: 16,
+                        color: hasGps
+                            ? AppColors.primary
+                            : AppColors.textSecondary,
                       ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          hasGps
-                              ? Icons.my_location_rounded
-                              : Icons.location_off_outlined,
-                          size: 13,
-                          color: hasGps
-                              ? AppColors.primary
-                              : AppColors.textSecondary,
-                        ),
-                        const SizedBox(width: 6),
-                        Flexible(
-                          child: Text(
-                            coords,
-                            style: TextStyle(
-                              color: hasGps
-                                  ? AppColors.textPrimary
-                                  : AppColors.textSecondary,
-                              fontSize: 12,
-                              fontFamily: hasGps ? 'monospace' : null,
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              place,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: hasGps
+                                    ? AppColors.textPrimary
+                                    : AppColors.textSecondary,
+                                fontSize: 13,
+                              ),
                             ),
-                            overflow: TextOverflow.ellipsis,
-                          ),
+                            if (hasGps)
+                              Text(
+                                coords,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: AppColors.textSecondary,
+                                  fontSize: 11.5,
+                                ),
+                              ),
+                          ],
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
               ),
 
-              // 7. Fecha y Hora
+              // 7. Fecha y hora
               Expanded(
                 flex: 2,
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.schedule_rounded,
-                      size: 13,
-                      color: AppColors.textSecondary,
-                    ),
-                    const SizedBox(width: 5),
-                    Expanded(
-                      child: Text(
-                        createdAt,
-                        style: TextStyle(
-                          color: AppColors.textSecondary,
-                          fontSize: 12.5,
-                        ),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
+                child: Text(
+                  createdAt,
+                  style: TextStyle(
+                    color: AppColors.textSecondary,
+                    fontSize: 12.5,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
 
               // 8. Botones de Acción estilizados
               SizedBox(
-                width: 96,
+                width: 76,
                 child: Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
                   children: [
                     _ActionIconButton(
                       icon: Icons.visibility_outlined,

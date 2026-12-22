@@ -15,7 +15,7 @@ import '../../data/services/admin_service.dart';
 import '../widgets/analytics_charts.dart';
 import '../widgets/confidence_chip.dart';
 import '../widgets/detection_thumbnail.dart';
-import '../widgets/filter_bar.dart';
+import '../widgets/panel_widgets.dart';
 import '../widgets/profile_avatar.dart';
 import 'animal_analysis_screen.dart';
 import 'admin_map_screen.dart';
@@ -854,7 +854,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   String _titleForTab(AdminTab tab) {
     switch (tab) {
       case AdminTab.dashboard:
-        return 'Dashboard';
+        return 'Resumen';
       case AdminTab.detections:
         return 'Avistamientos';
       case AdminTab.map:

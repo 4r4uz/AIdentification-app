@@ -4,6 +4,8 @@ enum _UserStatusFilter { all, active, inactive }
 
 enum _UserRoleFilter { all, user, admin }
 
+enum _UserSort { name, created }
+
 class _UsersTab extends StatefulWidget {
   final Future<List<Map<String, dynamic>>> usersFuture;
   final AdminService adminService;
@@ -27,12 +29,17 @@ class _UsersTabState extends State<_UsersTab> {
   final TextEditingController _searchController = TextEditingController();
   _UserStatusFilter _statusFilter = _UserStatusFilter.all;
   _UserRoleFilter _roleFilter = _UserRoleFilter.all;
+  _UserSort _sort = _UserSort.created;
+  bool _sortAscending = false;
+  bool _showCharts = true;
   int _page = 0;
+  final ScrollController _scrollController = ScrollController();
   final Set<String> _busyUserIds = {};
 
   @override
   void dispose() {
     _searchController.dispose();
+    _scrollController.dispose();
     super.dispose();
   }
 
@@ -316,6 +323,38 @@ class _UsersTabState extends State<_UsersTab> {
     }).toList();
   }
 
+  void _updateFilters(VoidCallback update) {
+    setState(() {
+      update();
+      _page = 0;
+    });
+  }
+
+  void _clearFilters() => _updateFilters(() {
+    _searchController.clear();
+    _statusFilter = _UserStatusFilter.all;
+    _roleFilter = _UserRoleFilter.all;
+  });
+
+  void _sortBy(_UserSort sort) => _updateFilters(() {
+    _sortAscending = _sort == sort ? !_sortAscending : sort == _UserSort.name;
+    _sort = sort;
+  });
+
+  List<Map<String, dynamic>> _sortUsers(List<Map<String, dynamic>> users) {
+    return [...users]..sort((a, b) {
+      final order = switch (_sort) {
+        _UserSort.name => _username(
+          a,
+        ).toLowerCase().compareTo(_username(b).toLowerCase()),
+        _UserSort.created => (a['created_at']?.toString() ?? '').compareTo(
+          b['created_at']?.toString() ?? '',
+        ),
+      };
+      return _sortAscending ? order : -order;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     return FutureBuilder<List<Map<String, dynamic>>>(
@@ -334,7 +373,7 @@ class _UsersTabState extends State<_UsersTab> {
         }
 
         final users = snapshot.data ?? const <Map<String, dynamic>>[];
-        final filteredUsers = _filterUsers(users);
+        final filteredUsers = _sortUsers(_filterUsers(users));
         final pageCount = (filteredUsers.length / _pageSize).ceil();
         if (pageCount > 0 && _page >= pageCount) _page = pageCount - 1;
         if (pageCount == 0) _page = 0;
@@ -344,45 +383,50 @@ class _UsersTabState extends State<_UsersTab> {
             : filteredUsers.length;
         final pageUsers = filteredUsers.sublist(start, end);
 
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _buildHeader(users.length),
-            const SizedBox(height: 14),
-            _buildFilters(),
-            const SizedBox(height: 10),
-            Expanded(
-              child: filteredUsers.isEmpty
-                  ? _buildEmptyState(users.isEmpty)
-                  : _buildUsersTable(pageUsers),
+        return Scrollbar(
+          controller: _scrollController,
+          thumbVisibility: true,
+          thickness: 6,
+          radius: const Radius.circular(4),
+          interactive: true,
+          child: SingleChildScrollView(
+            controller: _scrollController,
+            padding: const EdgeInsets.only(right: 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _buildHeader(),
+                const SizedBox(height: 16),
+                _buildSummary(users),
+                const SizedBox(height: 14),
+                _buildToolbar(filteredUsers.length, users.length),
+                const SizedBox(height: 14),
+                if (filteredUsers.isEmpty)
+                  _buildEmptyState(users.isEmpty)
+                else
+                  _buildUsersTable(pageUsers, filteredUsers.length),
+              ],
             ),
-            if (filteredUsers.isNotEmpty)
-              _buildPagination(filteredUsers.length),
-          ],
+          ),
         );
       },
     );
   }
 
-  Widget _buildHeader(int totalUsers) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Usuarios', style: AppTheme.headingStyle()),
-              Text('$totalUsers cuentas', style: AppTheme.bodyStyle()),
-            ],
-          ),
+  Widget _buildHeader() {
+    return PanelHeader(
+      title: 'Usuarios',
+      subtitle: 'Cuentas de la aplicación móvil y del panel',
+      actions: [
+        PanelChartsToggle(
+          visible: _showCharts,
+          onPressed: () => setState(() => _showCharts = !_showCharts),
         ),
         IconButton(
           tooltip: 'Actualizar lista',
           onPressed: widget.onRetry,
-          icon: const Icon(Icons.refresh_rounded),
+          icon: const Icon(Icons.refresh_rounded, size: 20),
         ),
-        const SizedBox(width: 8),
         FilledButton.icon(
           onPressed: () => _showUserForm(),
           icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
@@ -390,347 +434,420 @@ class _UsersTabState extends State<_UsersTab> {
           style: FilledButton.styleFrom(
             backgroundColor: AppColors.primary,
             foregroundColor: Colors.white,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            minimumSize: const Size(0, 44),
           ),
         ),
       ],
     );
   }
 
-  Widget _buildFilters() {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final narrow = constraints.maxWidth < 740;
-        final search = TextField(
-          controller: _searchController,
-          onChanged: (_) => setState(() => _page = 0),
-          decoration: const InputDecoration(
-            hintText: 'Buscar por nombre, ID o rol',
-            prefixIcon: Icon(Icons.search_rounded),
-            isDense: true,
-          ),
-        );
-        final status = DropdownButtonFormField<_UserStatusFilter>(
-          initialValue: _statusFilter,
-          decoration: const InputDecoration(labelText: 'Estado', isDense: true),
-          items: const [
-            DropdownMenuItem(
-              value: _UserStatusFilter.all,
-              child: Text('Todos los estados'),
-            ),
-            DropdownMenuItem(
-              value: _UserStatusFilter.active,
-              child: Text('Activas'),
-            ),
-            DropdownMenuItem(
-              value: _UserStatusFilter.inactive,
-              child: Text('Desactivadas'),
-            ),
-          ],
-          onChanged: (value) {
-            if (value != null) {
-              setState(() {
-                _statusFilter = value;
-                _page = 0;
-              });
-            }
-          },
-        );
-        final role = DropdownButtonFormField<_UserRoleFilter>(
-          initialValue: _roleFilter,
-          decoration: const InputDecoration(
-            labelText: 'Tipo de cuenta',
-            isDense: true,
-          ),
-          items: const [
-            DropdownMenuItem(
-              value: _UserRoleFilter.all,
-              child: Text('Todos los roles'),
-            ),
-            DropdownMenuItem(
-              value: _UserRoleFilter.user,
-              child: Text('Usuario'),
-            ),
-            DropdownMenuItem(
-              value: _UserRoleFilter.admin,
-              child: Text('Administrador'),
-            ),
-          ],
-          onChanged: (value) {
-            if (value != null) {
-              setState(() {
-                _roleFilter = value;
-                _page = 0;
-              });
-            }
-          },
-        );
+  Widget _buildSummary(List<Map<String, dynamic>> users) {
+    final total = users.length;
+    final active = users.where((user) => user['is_active'] != false).length;
+    final admins = users.where((user) => user['role'] == 'admin').length;
+    final withAvatar = users
+        .where(
+          (user) => (user['avatar_url']?.toString().trim() ?? '').isNotEmpty,
+        )
+        .length;
+    final recentStart = DateTime.now().subtract(const Duration(days: 30));
+    final recent = users
+        .where(
+          (user) =>
+              DateTime.tryParse(user['created_at']?.toString() ?? '')
+                  ?.isAfter(recentStart) ??
+              false,
+        )
+        .length;
+    const chartHeight = 236.0;
 
-        if (narrow) {
-          if (constraints.maxWidth < 480) {
-            return Column(
-              children: [
-                search,
-                const SizedBox(height: 8),
-                status,
-                const SizedBox(height: 8),
-                role,
-              ],
-            );
-          }
-          return Column(
+    void toggleStatus(_UserStatusFilter value) => _updateFilters(
+      () => _statusFilter = _statusFilter == value
+          ? _UserStatusFilter.all
+          : value,
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        PanelGrid(
+          children: [
+            PanelStat(
+              icon: Icons.people_alt_outlined,
+              label: 'Cuentas totales',
+              value: '$total',
+            ),
+            PanelStat(
+              icon: Icons.check_circle_outline_rounded,
+              label: 'Activas',
+              value: '$active',
+              selected: _statusFilter == _UserStatusFilter.active,
+              onTap: () => toggleStatus(_UserStatusFilter.active),
+            ),
+            PanelStat(
+              icon: Icons.pause_circle_outline_rounded,
+              label: 'Desactivadas',
+              value: '${total - active}',
+              selected: _statusFilter == _UserStatusFilter.inactive,
+              onTap: () => toggleStatus(_UserStatusFilter.inactive),
+            ),
+            PanelStat(
+              icon: Icons.admin_panel_settings_outlined,
+              label: 'Administradores',
+              value: '$admins',
+              selected: _roleFilter == _UserRoleFilter.admin,
+              onTap: () => _updateFilters(
+                () => _roleFilter = _roleFilter == _UserRoleFilter.admin
+                    ? _UserRoleFilter.all
+                    : _UserRoleFilter.admin,
+              ),
+            ),
+          ],
+        ),
+        if (_showCharts) ...[
+          const SizedBox(height: 14),
+          PanelGrid(
+            minItemWidth: 420,
+            maxColumns: 2,
             children: [
-              search,
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(child: status),
-                  const SizedBox(width: 10),
-                  Expanded(child: role),
-                ],
+              PanelCard(
+                title: 'Cuentas nuevas por mes',
+                subtitle: 'Últimos 6 meses',
+                height: chartHeight,
+                child: PanelColumnChart(
+                  unit: 'cuentas nuevas',
+                  entries: _accountsByMonth(users),
+                ),
+              ),
+              PanelCard(
+                title: 'Estado de las cuentas',
+                subtitle: 'Sobre el total de cuentas',
+                height: chartHeight,
+                child: PanelMeterList(
+                  entries: [
+                    (label: 'Activas', value: active, total: total),
+                    (
+                      label: 'Con foto de perfil',
+                      value: withAvatar,
+                      total: total,
+                    ),
+                    (
+                      label: 'Nuevas en los últimos 30 días',
+                      value: recent,
+                      total: total,
+                    ),
+                  ],
+                ),
               ),
             ],
-          );
-        }
-
-        return Row(
-          children: [
-            Expanded(flex: 3, child: search),
-            const SizedBox(width: 12),
-            Expanded(child: status),
-            const SizedBox(width: 12),
-            Expanded(child: role),
-          ],
-        );
-      },
+          ),
+        ],
+      ],
     );
   }
 
-  Widget _buildUsersTable(List<Map<String, dynamic>> users) {
+  List<({String label, String detail, int value})> _accountsByMonth(
+    List<Map<String, dynamic>> users,
+  ) {
+    const months = [
+      'Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', //
+      'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic',
+    ];
+    final counts = <DateTime, int>{};
+    for (final user in users) {
+      final date = DateTime.tryParse(user['created_at']?.toString() ?? '')
+          ?.toLocal();
+      if (date == null) continue;
+      final month = DateTime(date.year, date.month);
+      counts[month] = (counts[month] ?? 0) + 1;
+    }
+
+    final now = DateTime.now();
+    return List.generate(6, (index) {
+      final month = DateTime(now.year, now.month - 5 + index);
+      final name = months[month.month - 1];
+      return (
+        label: name,
+        detail: '$name ${month.year}',
+        value: counts[month] ?? 0,
+      );
+    });
+  }
+
+  Widget _buildToolbar(int resultCount, int total) {
+    const statusOptions = {
+      _UserStatusFilter.all: 'Todas',
+      _UserStatusFilter.active: 'Activas',
+      _UserStatusFilter.inactive: 'Desactivadas',
+    };
+    const roleOptions = {
+      _UserRoleFilter.all: 'Todos',
+      _UserRoleFilter.user: 'Usuarios',
+      _UserRoleFilter.admin: 'Administradores',
+    };
+    final query = _searchController.text.trim();
+
+    return PanelToolbar(
+      search: PanelSearchField(
+        controller: _searchController,
+        hint: 'Buscar por nombre, ID o rol',
+        onChanged: (_) => setState(() => _page = 0),
+      ),
+      trailing: [
+        PanelFilter<_UserStatusFilter>(
+          label: 'Estado',
+          icon: Icons.toggle_on_outlined,
+          value: _statusFilter,
+          defaultValue: _UserStatusFilter.all,
+          options: statusOptions,
+          onChanged: (value) => _updateFilters(() => _statusFilter = value),
+        ),
+        PanelFilter<_UserRoleFilter>(
+          label: 'Rol',
+          icon: Icons.badge_outlined,
+          value: _roleFilter,
+          defaultValue: _UserRoleFilter.all,
+          options: roleOptions,
+          onChanged: (value) => _updateFilters(() => _roleFilter = value),
+        ),
+      ],
+      resultLabel: resultCount == total
+          ? '$total cuentas'
+          : '$resultCount de $total cuentas',
+      activeFilters: [
+        if (query.isNotEmpty)
+          (
+            label: 'Búsqueda: $query',
+            onRemove: () => _updateFilters(_searchController.clear),
+          ),
+        if (_statusFilter != _UserStatusFilter.all)
+          (
+            label: statusOptions[_statusFilter]!,
+            onRemove: () =>
+                _updateFilters(() => _statusFilter = _UserStatusFilter.all),
+          ),
+        if (_roleFilter != _UserRoleFilter.all)
+          (
+            label: roleOptions[_roleFilter]!,
+            onRemove: () =>
+                _updateFilters(() => _roleFilter = _UserRoleFilter.all),
+          ),
+      ],
+      onClear: _clearFilters,
+    );
+  }
+
+  Widget _buildUsersTable(List<Map<String, dynamic>> users, int totalCount) {
+    Widget sortHeader(String label, _UserSort sort) => PanelSortHeader(
+      label: label,
+      active: _sort == sort,
+      ascending: _sortAscending,
+      onTap: () => _sortBy(sort),
+    );
+
     return LayoutBuilder(
       builder: (context, constraints) {
-        if (constraints.maxWidth < 720) {
-          return Container(
-            decoration: AppTheme.cardDecoration(),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(AppTheme.cardRadius),
-              child: ListView.separated(
-                itemCount: users.length,
-                separatorBuilder: (_, _) =>
-                    Divider(height: 1, color: AppColors.divider),
-                itemBuilder: (context, index) =>
-                    _buildCompactUserRow(users[index]),
-              ),
-            ),
-          );
-        }
-
-        const horizontalMargin = 12.0;
-        final tableWidth = constraints.maxWidth < 840
-            ? 840.0
-            : constraints.maxWidth;
-        final columnsWidth = tableWidth - horizontalMargin * 2;
-        final accountWidth = columnsWidth * 0.36;
-        final roleWidth = columnsWidth * 0.18;
-        final registeredWidth = columnsWidth * 0.18;
-        final statusWidth = columnsWidth * 0.16;
-        final actionsWidth = columnsWidth * 0.12;
-
+        final isWide = constraints.maxWidth >= 720;
         return Container(
           decoration: AppTheme.cardDecoration(),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(AppTheme.cardRadius),
-            child: Scrollbar(
-              thumbVisibility: true,
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: SizedBox(
-                    width: tableWidth,
-                    child: DataTable(
-                      showCheckboxColumn: false,
-                      horizontalMargin: horizontalMargin,
-                      columnSpacing: 0,
-                      columns: [
-                        DataColumn(
-                          columnWidth: FixedColumnWidth(accountWidth),
-                          label: const Text('Cuenta'),
-                        ),
-                        DataColumn(
-                          columnWidth: FixedColumnWidth(roleWidth),
-                          label: const Text('Rol'),
-                        ),
-                        DataColumn(
-                          columnWidth: FixedColumnWidth(registeredWidth),
-                          label: const Text('Registro'),
-                        ),
-                        DataColumn(
-                          columnWidth: FixedColumnWidth(statusWidth),
-                          label: const Text('Estado'),
-                        ),
-                        DataColumn(
-                          columnWidth: FixedColumnWidth(actionsWidth),
-                          label: const Text('Acciones'),
-                        ),
-                      ],
-                      rows: users
-                          .map((user) => _buildUserRow(user, accountWidth))
-                          .toList(),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  DataRow _buildUserRow(Map<String, dynamic> user, double accountWidth) {
-    final id = user['id']?.toString() ?? '';
-    final username = _username(user);
-    final isActive = user['is_active'] != false;
-    final role = user['role']?.toString() ?? 'user';
-    final isSelf = id == Supabase.instance.client.auth.currentUser?.id;
-
-    return DataRow(
-      onSelectChanged: _busyUserIds.contains(id)
-          ? null
-          : (_) => _showUserDetails(user),
-      cells: [
-        DataCell(
-          SizedBox(
-            width: accountWidth - 24,
-            child: Row(
-              children: [
-                ProfileAvatar(
-                  name: username,
-                  avatarUrl: user['avatar_url']?.toString(),
-                  radius: 19,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            children: [
+              if (isWide)
+                Container(
+                  height: 44,
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  color: AppColors.surfaceElevated,
+                  child: Row(
                     children: [
-                      Text(
-                        username,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: AppColors.textPrimary,
-                          fontWeight: FontWeight.w600,
-                        ),
+                      Expanded(
+                        flex: 4,
+                        child: sortHeader('Cuenta', _UserSort.name),
                       ),
-                      Text(
-                        id,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: AppColors.textMuted,
-                          fontSize: 11,
-                          fontFamily: 'monospace',
-                        ),
+                      const Expanded(flex: 2, child: _TableHeaderLabel('Rol')),
+                      Expanded(
+                        flex: 2,
+                        child: sortHeader('Registro', _UserSort.created),
+                      ),
+                      const Expanded(
+                        flex: 2,
+                        child: _TableHeaderLabel('Estado'),
+                      ),
+                      const SizedBox(
+                        width: 64,
+                        child: _TableHeaderLabel('Acciones'),
                       ),
                     ],
                   ),
                 ),
+              for (final (index, user) in users.indexed) ...[
+                if (index > 0) Divider(height: 1, color: AppColors.divider),
+                if (isWide) _buildUserRow(user) else _buildCompactUserRow(user),
               ],
+              _LocalPagination(
+                count: totalCount,
+                pageSize: _pageSize,
+                page: _page,
+                onPageChanged: (page) => setState(() => _page = page),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildUserRow(Map<String, dynamic> user) {
+    final username = _username(user);
+    final isBusy = _busyUserIds.contains(user['id']?.toString() ?? '');
+
+    return InkWell(
+      onTap: isBusy ? null : () => _showUserDetails(user),
+      hoverColor: AppColors.primary.withValues(alpha: 0.05),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 9),
+        child: Row(
+          children: [
+            Expanded(
+              flex: 4,
+              child: Row(
+                children: [
+                  ProfileAvatar(
+                    name: username,
+                    avatarUrl: user['avatar_url']?.toString(),
+                    radius: 19,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      username,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: AppColors.textPrimary,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
+            Expanded(
+              flex: 2,
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: _UserRoleBadge(role: user['role']?.toString() ?? 'user'),
+              ),
+            ),
+            Expanded(
+              flex: 2,
+              child: Text(
+                _formatDate(user['created_at']?.toString()),
+                style: AppTheme.bodyStyle(),
+              ),
+            ),
+            Expanded(
+              flex: 2,
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: _UserStatusBadge(isActive: user['is_active'] != false),
+              ),
+            ),
+            SizedBox(
+              width: 64,
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: _buildUserActions(user),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildUserActions(Map<String, dynamic> user) {
+    final id = user['id']?.toString() ?? '';
+    final username = _username(user);
+    final isActive = user['is_active'] != false;
+    final isSelf = id == Supabase.instance.client.auth.currentUser?.id;
+
+    if (_busyUserIds.contains(id)) {
+      return SizedBox(
+        width: 36,
+        height: 36,
+        child: Padding(
+          padding: const EdgeInsets.all(9),
+          child: CircularProgressIndicator(
+            strokeWidth: 2,
+            color: AppColors.primary,
           ),
         ),
-        DataCell(_UserRoleBadge(role: role)),
-        DataCell(Text(_formatDate(user['created_at']?.toString()))),
-        DataCell(_UserStatusBadge(isActive: isActive)),
-        DataCell(
-          _busyUserIds.contains(id)
-              ? SizedBox(
-                  width: 40,
-                  height: 24,
-                  child: Padding(
-                    padding: EdgeInsets.all(4),
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: AppColors.primary,
-                    ),
-                  ),
-                )
-              : PopupMenuButton<_UserRowAction>(
-                  tooltip: 'Acciones de $username',
-                  onSelected: (action) {
-                    switch (action) {
-                      case _UserRowAction.details:
-                        _showUserDetails(user);
-                        break;
-                      case _UserRowAction.edit:
-                        _showUserForm(user: user);
-                        break;
-                      case _UserRowAction.toggleStatus:
-                        _toggleUserStatus(user);
-                        break;
-                      case _UserRowAction.delete:
-                        _deleteUser(user);
-                        break;
-                    }
-                  },
-                  itemBuilder: (context) => [
-                    const PopupMenuItem(
-                      value: _UserRowAction.details,
-                      child: ListTile(
-                        dense: true,
-                        leading: Icon(Icons.visibility_outlined),
-                        title: Text('Ver detalles'),
-                      ),
-                    ),
-                    const PopupMenuItem(
-                      value: _UserRowAction.edit,
-                      child: ListTile(
-                        dense: true,
-                        leading: Icon(Icons.edit_outlined),
-                        title: Text('Editar cuenta'),
-                      ),
-                    ),
-                    PopupMenuItem(
-                      value: _UserRowAction.toggleStatus,
-                      child: ListTile(
-                        dense: true,
-                        leading: Icon(
-                          isActive
-                              ? Icons.pause_circle_outline
-                              : Icons.play_circle_outline,
-                        ),
-                        title: Text(isActive ? 'Desactivar' : 'Reactivar'),
-                      ),
-                    ),
-                    if (!isSelf)
-                      PopupMenuItem(
-                        value: _UserRowAction.delete,
-                        child: ListTile(
-                          dense: true,
-                          leading: Icon(
-                            Icons.delete_outline,
-                            color: AppColors.error,
-                          ),
-                          title: Text(
-                            'Eliminar permanentemente',
-                            style: TextStyle(color: AppColors.error),
-                          ),
-                        ),
-                      ),
-                  ],
-                  child: Padding(
-                    padding: EdgeInsets.all(8),
-                    child: Icon(
-                      Icons.more_horiz_rounded,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                ),
+      );
+    }
+    return PopupMenuButton<_UserRowAction>(
+      tooltip: 'Acciones de $username',
+      onSelected: (action) {
+        switch (action) {
+          case _UserRowAction.details:
+            _showUserDetails(user);
+            break;
+          case _UserRowAction.edit:
+            _showUserForm(user: user);
+            break;
+          case _UserRowAction.toggleStatus:
+            _toggleUserStatus(user);
+            break;
+          case _UserRowAction.delete:
+            _deleteUser(user);
+            break;
+        }
+      },
+      itemBuilder: (context) => [
+        const PopupMenuItem(
+          value: _UserRowAction.details,
+          child: ListTile(
+            dense: true,
+            leading: Icon(Icons.visibility_outlined),
+            title: Text('Ver detalles'),
+          ),
         ),
+        const PopupMenuItem(
+          value: _UserRowAction.edit,
+          child: ListTile(
+            dense: true,
+            leading: Icon(Icons.edit_outlined),
+            title: Text('Editar cuenta'),
+          ),
+        ),
+        PopupMenuItem(
+          value: _UserRowAction.toggleStatus,
+          child: ListTile(
+            dense: true,
+            leading: Icon(
+              isActive ? Icons.pause_circle_outline : Icons.play_circle_outline,
+            ),
+            title: Text(isActive ? 'Desactivar' : 'Reactivar'),
+          ),
+        ),
+        if (!isSelf)
+          PopupMenuItem(
+            value: _UserRowAction.delete,
+            child: ListTile(
+              dense: true,
+              leading: Icon(Icons.delete_outline, color: AppColors.error),
+              title: Text(
+                'Eliminar permanentemente',
+                style: TextStyle(color: AppColors.error),
+              ),
+            ),
+          ),
       ],
+      child: Padding(
+        padding: EdgeInsets.all(8),
+        child: Icon(Icons.more_horiz_rounded, color: AppColors.textSecondary),
+      ),
     );
   }
 
@@ -739,7 +856,6 @@ class _UsersTabState extends State<_UsersTab> {
     final username = _username(user);
     final isActive = user['is_active'] != false;
     final role = user['role']?.toString() ?? 'user';
-    final isSelf = id == Supabase.instance.client.auth.currentUser?.id;
     final isBusy = _busyUserIds.contains(id);
 
     return InkWell(
@@ -789,100 +905,9 @@ class _UsersTabState extends State<_UsersTab> {
               ),
             ),
             const SizedBox(width: 4),
-            if (isBusy)
-              SizedBox(
-                width: 36,
-                height: 36,
-                child: Padding(
-                  padding: const EdgeInsets.all(9),
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: AppColors.primary,
-                  ),
-                ),
-              )
-            else
-              PopupMenuButton<_UserRowAction>(
-                tooltip: 'Acciones de $username',
-                onSelected: (action) {
-                  switch (action) {
-                    case _UserRowAction.details:
-                      _showUserDetails(user);
-                      break;
-                    case _UserRowAction.edit:
-                      _showUserForm(user: user);
-                      break;
-                    case _UserRowAction.toggleStatus:
-                      _toggleUserStatus(user);
-                      break;
-                    case _UserRowAction.delete:
-                      _deleteUser(user);
-                      break;
-                  }
-                },
-                itemBuilder: (context) => [
-                  const PopupMenuItem(
-                    value: _UserRowAction.details,
-                    child: Text('Ver detalles'),
-                  ),
-                  const PopupMenuItem(
-                    value: _UserRowAction.edit,
-                    child: Text('Editar cuenta'),
-                  ),
-                  PopupMenuItem(
-                    value: _UserRowAction.toggleStatus,
-                    child: Text(isActive ? 'Desactivar' : 'Reactivar'),
-                  ),
-                  if (!isSelf)
-                    const PopupMenuItem(
-                      value: _UserRowAction.delete,
-                      child: Text('Eliminar cuenta'),
-                    ),
-                ],
-                child: const SizedBox(
-                  width: 36,
-                  height: 36,
-                  child: Icon(Icons.more_horiz_rounded),
-                ),
-              ),
+            _buildUserActions(user),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _buildPagination(int totalCount) {
-    final first = _page * _pageSize + 1;
-    final last = (first + _pageSize - 1).clamp(0, totalCount);
-    final pageCount = (totalCount / _pageSize).ceil();
-
-    return Padding(
-      padding: const EdgeInsets.only(top: 10),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.end,
-        children: [
-          Text(
-            '$first–$last de $totalCount',
-            style: TextStyle(color: AppColors.textSecondary),
-          ),
-          const SizedBox(width: 12),
-          IconButton(
-            tooltip: 'Página anterior',
-            onPressed: _page > 0 ? () => setState(() => _page--) : null,
-            icon: const Icon(Icons.chevron_left_rounded),
-          ),
-          Text(
-            '${_page + 1} / $pageCount',
-            style: TextStyle(color: AppColors.textSecondary),
-          ),
-          IconButton(
-            tooltip: 'Página siguiente',
-            onPressed: _page + 1 < pageCount
-                ? () => setState(() => _page++)
-                : null,
-            icon: const Icon(Icons.chevron_right_rounded),
-          ),
-        ],
       ),
     );
   }

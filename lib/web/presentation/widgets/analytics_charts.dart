@@ -12,7 +12,13 @@ typedef DetectionActivityLoader = Future<List<Map<String, dynamic>>> Function(
 class AnalyticsChartsSection extends StatefulWidget {
   final DetectionActivityLoader loadDetections;
 
-  const AnalyticsChartsSection({super.key, required this.loadDetections});
+  final double height;
+
+  const AnalyticsChartsSection({
+    super.key,
+    required this.loadDetections,
+    this.height = 390,
+  });
 
   @override
   State<AnalyticsChartsSection> createState() => _AnalyticsChartsSectionState();
@@ -23,19 +29,15 @@ class _AnalyticsChartsSectionState extends State<AnalyticsChartsSection> {
 
   late DateTime _rangeStart;
   late DateTime _rangeEnd;
-  late DateTime _draftStart;
-  late DateTime _draftEnd;
   late Future<List<Map<String, dynamic>>> _detectionsFuture;
-  int? _activePreset = 7;
+  int? _activePreset = 30;
 
   @override
   void initState() {
     super.initState();
     final now = DateTime.now();
     _rangeEnd = _endOfDay(now);
-    _rangeStart = _calendarDaysAgo(now, 6);
-    _draftStart = _rangeStart;
-    _draftEnd = _rangeEnd;
+    _rangeStart = _calendarDaysAgo(now, 29);
     _detectionsFuture = widget.loadDetections(_rangeStart, _rangeEnd);
   }
 
@@ -51,15 +53,13 @@ class _AnalyticsChartsSectionState extends State<AnalyticsChartsSection> {
     setState(() {
       _rangeStart = rangeStart;
       _rangeEnd = rangeEnd;
-      _draftStart = rangeStart;
-      _draftEnd = rangeEnd;
       _activePreset = preset;
       _detectionsFuture = widget.loadDetections(rangeStart, rangeEnd);
     });
   }
 
   Future<void> _pickDate({required bool isStart}) async {
-    final current = isStart ? _draftStart : _draftEnd;
+    final current = isStart ? _rangeStart : _rangeEnd;
     final now = DateTime.now();
     final date = await showDatePicker(
       context: context,
@@ -72,100 +72,60 @@ class _AnalyticsChartsSectionState extends State<AnalyticsChartsSection> {
     );
     if (!mounted || date == null) return;
 
-    final selected = _startOfDay(date);
-    setState(() {
-      if (isStart) {
-        _draftStart = selected;
-      } else {
-        _draftEnd = selected;
-      }
-      _activePreset = null;
-    });
-  }
-
-  void _applyCustomRange() {
-    if (_startOfDay(_draftStart).isAfter(_startOfDay(_draftEnd))) {
-      _showMessage('La fecha inicial debe ser anterior a la fecha final.');
-      return;
-    }
-
-    _loadRange(_draftStart, _draftEnd);
-  }
-
-  void _showMessage(String message) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
+    // Si las fechas quedan invertidas, el rango se reduce al día elegido.
+    final start = isStart || date.isBefore(_rangeStart) ? date : _rangeStart;
+    final end = !isStart || date.isAfter(_rangeEnd) ? date : _rangeEnd;
+    _loadRange(start, end);
   }
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 440,
+      height: widget.height,
       padding: const EdgeInsets.all(18),
       decoration: AppTheme.cardDecoration(),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            'Avistamientos',
-            style: TextStyle(
-              color: AppColors.textPrimary,
-              fontSize: 15,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          const SizedBox(height: 10),
           Wrap(
-            spacing: 6,
-            runSpacing: 6,
+            spacing: 12,
+            runSpacing: 10,
+            alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Text(
-                'Rango rápido',
+                'Avistamientos por fecha',
                 style: TextStyle(
-                  color: AppColors.textSecondary,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
+                  color: AppColors.textPrimary,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
-              for (final days in _quickRanges)
-                _RangeChip(
-                  label: '$days días',
-                  selected: _activePreset == days,
-                  onTap: () => _selectDays(days),
-                ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              _DateButton(
-                label: 'Desde',
-                value: _formatDate(_draftStart),
-                onPressed: () => _pickDate(isStart: true),
-              ),
-              _DateButton(
-                label: 'Hasta',
-                value: _formatDate(_draftEnd),
-                onPressed: () => _pickDate(isStart: false),
-              ),
-              OutlinedButton.icon(
-                onPressed: _applyCustomRange,
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(0, 44),
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final days in _quickRanges)
+                    _RangeChip(
+                      label: '$days días',
+                      selected: _activePreset == days,
+                      onTap: () => _selectDays(days),
+                    ),
+                  _DateButton(
+                    label: 'Desde',
+                    value: _formatDate(_rangeStart),
+                    onPressed: () => _pickDate(isStart: true),
                   ),
-                ),
-                icon: const Icon(Icons.filter_alt_outlined, size: 16),
-                label: const Text('Aplicar rango'),
+                  _DateButton(
+                    label: 'Hasta',
+                    value: _formatDate(_rangeEnd),
+                    onPressed: () => _pickDate(isStart: false),
+                  ),
+                ],
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 12),
           Expanded(
             child: FutureBuilder<List<Map<String, dynamic>>>(
               future: _detectionsFuture,
@@ -290,141 +250,139 @@ class _DetectionActivityChart extends StatelessWidget {
       0,
       (max, value) => value > max ? value : max,
     );
-    final maxY = (maxValue < 5 ? 5 : maxValue + 2).toDouble();
+    final gridStep = maxValue <= 4 ? 1 : (maxValue / 4).ceil();
+    final maxY = (gridStep * 4).toDouble();
     final labelInterval = (buckets.length / 8).ceil().clamp(1, buckets.length);
-    final barWidth = buckets.length > 30
-        ? 5.0
-        : buckets.length > 12
-        ? 10.0
-        : 20.0;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          '${detections.length} registros · ${_formatDate(start)} – ${_formatDate(end)}',
-          style: TextStyle(
-            color: AppColors.textSecondary,
-            fontSize: 11,
-            fontWeight: FontWeight.w500,
-          ),
+          detections.length == 1
+              ? '1 registro en el período'
+              : '${detections.length} registros en el período',
+          style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
           overflow: TextOverflow.ellipsis,
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 16),
         Expanded(
-          child: BarChart(
-            BarChartData(
-              alignment: BarChartAlignment.spaceAround,
-              maxY: maxY,
-              barTouchData: BarTouchData(
-                enabled: true,
-                touchTooltipData: BarTouchTooltipData(
-                  getTooltipColor: (_) => AppColors.surfaceElevated,
-                  getTooltipItem: (group, groupIndex, rod, rodIndex) {
-                    final label = _bucketLabel(
-                      buckets[group.x.toInt()],
-                      monthly: monthly,
-                    );
-                    return BarTooltipItem(
-                      '$label\n',
-                      TextStyle(
-                        color: AppColors.textSecondary,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w500,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              // Ancho según el espacio, dejando separación entre barras.
+              final barWidth =
+                  ((constraints.maxWidth - 28) / buckets.length * 0.55)
+                      .clamp(2.0, 24.0)
+                      .toDouble();
+              return BarChart(
+                BarChartData(
+                  alignment: BarChartAlignment.spaceAround,
+                  maxY: maxY,
+                  barTouchData: BarTouchData(
+                    enabled: true,
+                    touchTooltipData: BarTouchTooltipData(
+                      getTooltipColor: (_) => AppColors.surfaceElevated,
+                      getTooltipItem: (group, groupIndex, rod, rodIndex) {
+                        final label = _bucketLabel(
+                          buckets[group.x.toInt()],
+                          monthly: monthly,
+                        );
+                        return BarTooltipItem(
+                          '$label\n',
+                          TextStyle(
+                            color: AppColors.textSecondary,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w500,
+                          ),
+                          children: [
+                            TextSpan(
+                              text: '${rod.toY.toInt()} avistamientos',
+                              style: TextStyle(
+                                color: AppColors.primary,
+                                fontSize: 13,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+                  ),
+                  titlesData: FlTitlesData(
+                    show: true,
+                    rightTitles: const AxisTitles(
+                      sideTitles: SideTitles(showTitles: false),
+                    ),
+                    topTitles: const AxisTitles(
+                      sideTitles: SideTitles(showTitles: false),
+                    ),
+                    bottomTitles: AxisTitles(
+                      sideTitles: SideTitles(
+                        showTitles: true,
+                        reservedSize: 30,
+                        getTitlesWidget: (value, meta) {
+                          final index = value.toInt();
+                          if (index < 0 || index >= buckets.length) {
+                            return const SizedBox.shrink();
+                          }
+                          // Las etiquetas se cuentan desde la fecha más reciente.
+                          if ((buckets.length - 1 - index) % labelInterval !=
+                              0) {
+                            return const SizedBox.shrink();
+                          }
+                          return Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: Text(
+                              _bucketLabel(buckets[index], monthly: monthly),
+                              style: TextStyle(
+                                color: AppColors.textSecondary,
+                                fontSize: 10,
+                              ),
+                            ),
+                          );
+                        },
                       ),
-                      children: [
-                        TextSpan(
-                          text: '${rod.toY.toInt()} avistamientos',
+                    ),
+                    leftTitles: AxisTitles(
+                      sideTitles: SideTitles(
+                        showTitles: true,
+                        reservedSize: 28,
+                        interval: gridStep.toDouble(),
+                        getTitlesWidget: (value, meta) => Text(
+                          value.toInt().toString(),
                           style: TextStyle(
-                            color: AppColors.primary,
-                            fontSize: 13,
-                            fontWeight: FontWeight.bold,
+                            color: AppColors.textSecondary,
+                            fontSize: 11,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  gridData: FlGridData(
+                    show: true,
+                    drawVerticalLine: false,
+                    horizontalInterval: gridStep.toDouble(),
+                    getDrawingHorizontalLine: (_) =>
+                        FlLine(color: AppColors.divider, strokeWidth: 1),
+                  ),
+                  borderData: FlBorderData(show: false),
+                  barGroups: List.generate(buckets.length, (index) {
+                    return BarChartGroupData(
+                      x: index,
+                      barRods: [
+                        BarChartRodData(
+                          toY: values[index].toDouble(),
+                          color: AppColors.primary,
+                          width: barWidth,
+                          borderRadius: const BorderRadius.vertical(
+                            top: Radius.circular(4),
                           ),
                         ),
                       ],
                     );
-                  },
+                  }),
                 ),
-              ),
-              titlesData: FlTitlesData(
-                show: true,
-                rightTitles: const AxisTitles(
-                  sideTitles: SideTitles(showTitles: false),
-                ),
-                topTitles: const AxisTitles(
-                  sideTitles: SideTitles(showTitles: false),
-                ),
-                bottomTitles: AxisTitles(
-                  sideTitles: SideTitles(
-                    showTitles: true,
-                    reservedSize: 30,
-                    getTitlesWidget: (value, meta) {
-                      final index = value.toInt();
-                      if (index < 0 || index >= buckets.length) {
-                        return const SizedBox.shrink();
-                      }
-                      if (index % labelInterval != 0 &&
-                          index != buckets.length - 1) {
-                        return const SizedBox.shrink();
-                      }
-                      return Padding(
-                        padding: const EdgeInsets.only(top: 8),
-                        child: Text(
-                          _bucketLabel(buckets[index], monthly: monthly),
-                          style: TextStyle(
-                            color: AppColors.textSecondary,
-                            fontSize: 10,
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-                leftTitles: AxisTitles(
-                  sideTitles: SideTitles(
-                    showTitles: true,
-                    reservedSize: 28,
-                    interval: (maxY / 4).ceilToDouble(),
-                    getTitlesWidget: (value, meta) => Text(
-                      value.toInt().toString(),
-                      style: TextStyle(
-                        color: AppColors.textSecondary,
-                        fontSize: 11,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              gridData: FlGridData(
-                show: true,
-                drawVerticalLine: false,
-                getDrawingHorizontalLine: (_) => FlLine(
-                  color: AppColors.divider.withValues(alpha: 0.4),
-                  strokeWidth: 1,
-                ),
-              ),
-              borderData: FlBorderData(show: false),
-              barGroups: List.generate(buckets.length, (index) {
-                return BarChartGroupData(
-                  x: index,
-                  barRods: [
-                    BarChartRodData(
-                      toY: values[index].toDouble(),
-                      color: AppColors.primary,
-                      width: barWidth,
-                      borderRadius: const BorderRadius.vertical(
-                        top: Radius.circular(5),
-                      ),
-                      backDrawRodData: BackgroundBarChartRodData(
-                        show: true,
-                        toY: maxY,
-                        color: AppColors.surfaceElevated.withValues(alpha: 0.5),
-                      ),
-                    ),
-                  ],
-                );
-              }),
-            ),
+              );
+            },
           ),
         ),
       ],
@@ -480,22 +438,40 @@ class _DateButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return OutlinedButton.icon(
-      onPressed: onPressed,
-      style: OutlinedButton.styleFrom(
-        minimumSize: const Size(148, 44),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        alignment: Alignment.centerLeft,
-      ),
-      icon: const Icon(Icons.calendar_month_outlined, size: 16),
-      label: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(label, style: const TextStyle(fontSize: 10)),
-          Text(value, style: const TextStyle(fontSize: 11)),
-        ],
+    return InkWell(
+      onTap: onPressed,
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        height: 32,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: AppColors.divider),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.calendar_month_outlined,
+              size: 15,
+              color: AppColors.textSecondary,
+            ),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
+            ),
+            const SizedBox(width: 4),
+            Text(
+              value,
+              style: TextStyle(
+                color: AppColors.textPrimary,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -518,22 +494,24 @@ class _RangeChip extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(8),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        height: 32,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
         decoration: BoxDecoration(
-          color: selected
-              ? AppColors.primary.withValues(alpha: 0.14)
-              : AppColors.surfaceElevated,
+          color: selected ? AppColors.primaryLight : null,
           borderRadius: BorderRadius.circular(8),
           border: Border.all(
             color: selected ? AppColors.primary : AppColors.divider,
           ),
         ),
-        child: Text(
-          label,
-          style: TextStyle(
-            color: selected ? AppColors.primary : AppColors.textSecondary,
-            fontSize: 11.5,
-            fontWeight: FontWeight.w600,
+        child: Center(
+          widthFactor: 1,
+          child: Text(
+            label,
+            style: TextStyle(
+              color: selected ? AppColors.primary : AppColors.textSecondary,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ),
       ),

@@ -25,7 +25,7 @@ void main() {
     );
     await tester.pump();
 
-    expect(_calendarDays(requestedRanges.last), 6);
+    expect(_calendarDays(requestedRanges.last), 29);
     _expectWholeDay(requestedRanges.last);
     expect(find.text('Últimos'), findsNothing);
     expect(find.text('14'), findsNothing);
@@ -33,9 +33,9 @@ void main() {
     expect(find.byType(TextField), findsNothing);
     expect(find.byIcon(Icons.insights_outlined), findsNothing);
 
-    await tester.tap(find.text('30 días'));
+    await tester.tap(find.text('7 días'));
     await tester.pump();
-    expect(_calendarDays(requestedRanges.last), 29);
+    expect(_calendarDays(requestedRanges.last), 6);
     _expectWholeDay(requestedRanges.last);
 
     await tester.tap(find.text('90 días'));
@@ -46,6 +46,13 @@ void main() {
     await tester.tap(find.text('Desde'));
     await tester.pumpAndSettle();
     expect(find.text('Selecciona la fecha inicial'), findsOneWidget);
+
+    // La fecha elegida se aplica al confirmar, sin un segundo botón.
+    final requests = requestedRanges.length;
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(requestedRanges.length, requests + 1);
+    _expectWholeDay(requestedRanges.last);
   });
 }
 

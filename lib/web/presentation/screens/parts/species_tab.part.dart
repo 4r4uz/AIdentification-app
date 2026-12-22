@@ -1,5 +1,7 @@
 part of '../admin_dashboard_screen.dart';
 
+enum _SpeciesSort { name, sightings, created }
+
 class _SpeciesTab extends StatefulWidget {
   final Future<List<Map<String, dynamic>>> speciesFuture;
   final ValueChanged<Map<String, dynamic>> onEdit;
@@ -31,6 +33,10 @@ class _SpeciesTabState extends State<_SpeciesTab> {
   String _selectedSightingStatus = _all;
   String _selectedRegistrationPeriod = _all;
   DateTimeRange? _customRegistrationRange;
+  _SpeciesSort _sort = _SpeciesSort.name;
+  bool _sortAscending = true;
+  bool _showCharts = true;
+  bool _showTable = false;
   int _page = 0;
   final TextEditingController _searchController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
@@ -41,6 +47,48 @@ class _SpeciesTabState extends State<_SpeciesTab> {
     _scrollController.dispose();
     super.dispose();
   }
+
+  void _updateFilters(VoidCallback update) {
+    setState(() {
+      update();
+      _page = 0;
+    });
+  }
+
+  /// Aplica un orden con su dirección habitual.
+  void _setSort(_SpeciesSort sort) => _updateFilters(() {
+    _sort = sort;
+    _sortAscending = sort == _SpeciesSort.name;
+  });
+
+  void _sortByColumn(_SpeciesSort sort) {
+    if (_sort != sort) return _setSort(sort);
+    _updateFilters(() => _sortAscending = !_sortAscending);
+  }
+
+  List<Map<String, dynamic>> _sortSpecies(List<Map<String, dynamic>> species) {
+    int byName(Map<String, dynamic> a, Map<String, dynamic> b) =>
+        (a['name_common']?.toString().toLowerCase() ?? '').compareTo(
+          b['name_common']?.toString().toLowerCase() ?? '',
+        );
+    return [...species]..sort((a, b) {
+      final order = switch (_sort) {
+        _SpeciesSort.name => byName(a, b),
+        _SpeciesSort.sightings => _sightings(a).compareTo(_sightings(b)),
+        _SpeciesSort.created => (a['created_at']?.toString() ?? '').compareTo(
+          b['created_at']?.toString() ?? '',
+        ),
+      };
+      if (order == 0) return byName(a, b);
+      return _sortAscending ? order : -order;
+    });
+  }
+
+  int _sightings(Map<String, dynamic> species) =>
+      (species['sightings_count'] as num?)?.toInt() ?? 0;
+
+  bool _hasText(Map<String, dynamic> species, String field) =>
+      (species[field]?.toString().trim() ?? '').isNotEmpty;
 
   void _clearFilters() {
     setState(() {
@@ -56,8 +104,7 @@ class _SpeciesTabState extends State<_SpeciesTab> {
     });
   }
 
-  Future<void> _selectRegistrationPeriod(String? period) async {
-    if (period == null) return;
+  Future<void> _selectRegistrationPeriod(String period) async {
     if (period != 'custom') {
       setState(() {
         _selectedRegistrationPeriod = period;
@@ -188,321 +235,374 @@ class _SpeciesTabState extends State<_SpeciesTab> {
     }).toList();
   }
 
-  Widget _buildSummaryCards(List<Map<String, dynamic>> species) {
-    final withoutPhoto = species.where((item) {
-      return item['image_url']?.toString().trim().isNotEmpty != true;
-    }).length;
-    final withoutScientificName = species.where((item) {
-      return item['name_scientific']?.toString().trim().isNotEmpty != true;
-    }).length;
+  Widget _buildSummary(List<Map<String, dynamic>> species) {
+    final total = species.length;
+    int countWith(String field) =>
+        species.where((item) => _hasText(item, field)).length;
+
+    final seen = species.where((item) => _sightings(item) > 0).toList()
+      ..sort((a, b) => _sightings(b).compareTo(_sightings(a)));
+    final withImage = countWith('image_url');
     final totalSightings = species.fold<int>(
       0,
-      (total, item) =>
-          total + ((item['sightings_count'] as num?)?.toInt() ?? 0),
+      (sum, item) => sum + _sightings(item),
     );
+    const chartHeight = 326.0;
 
-    final cards = <Widget>[
-      _SpeciesSummaryCard(value: '${species.length}', label: 'Total'),
-      _SpeciesSummaryCard(value: '$withoutPhoto', label: 'Sin imagen'),
-      _SpeciesSummaryCard(
-        value: '$withoutScientificName',
-        label: 'Sin nombre científico',
-      ),
-      _SpeciesSummaryCard(
-        value: '$totalSightings',
-        label: 'Avistamientos registrados',
-      ),
-    ];
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final columns = constraints.maxWidth >= 1100
-            ? 4
-            : constraints.maxWidth >= 680
-            ? 2
-            : 1;
-        const spacing = 10.0;
-        final cardWidth =
-            (constraints.maxWidth - spacing * (columns - 1)) / columns;
-        return Wrap(
-          spacing: spacing,
-          runSpacing: spacing,
-          children: cards
-              .map((card) => SizedBox(width: cardWidth, child: card))
-              .toList(),
-        );
-      },
-    );
-  }
-
-  Widget _speciesFilterDropdown({
-    required String label,
-    required String value,
-    required List<DropdownMenuItem<String>> items,
-    required ValueChanged<String?> onChanged,
-  }) {
-    final availableValues = items.map((item) => item.value).toSet();
-    final safeValue = availableValues.contains(value) ? value : _all;
-    return InputDecorator(
-      decoration: InputDecoration(
-        labelText: label,
-        labelStyle: TextStyle(color: AppColors.textSecondary, fontSize: 12),
-        isDense: true,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
-      ),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<String>(
-          value: safeValue,
-          isExpanded: true,
-          iconSize: 18,
-          style: TextStyle(color: AppColors.textPrimary, fontSize: 13),
-          items: items,
-          onChanged: onChanged,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildFilterPanel(
-    List<Map<String, dynamic>> filtered,
-    Map<String, String> habitatOptions,
-    List<String> activeFilters,
-  ) {
-    final fields = <Widget>[
-      _speciesFilterDropdown(
-        label: 'Hábitat',
-        value: _selectedHabitat,
-        items: [
-          const DropdownMenuItem(
-            value: _all,
-            child: Text('Todos los hábitats'),
-          ),
-          ...habitatOptions.entries.map(
-            (entry) => DropdownMenuItem(
-              value: entry.key,
-              child: Text(entry.value, overflow: TextOverflow.ellipsis),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        PanelGrid(
+          children: [
+            PanelStat(
+              icon: Icons.pets_outlined,
+              label: 'Especies en el catálogo',
+              value: '$total',
             ),
-          ),
-          const DropdownMenuItem(
-            value: _missing,
-            child: Text('No especificado'),
-          ),
-        ],
-        onChanged: (value) => setState(() {
-          _selectedHabitat = value ?? _all;
-          _page = 0;
-        }),
-      ),
-      _speciesFilterDropdown(
-        label: 'Avistamientos',
-        value: _selectedSightingStatus,
-        items: const [
-          DropdownMenuItem(value: _all, child: Text('Todos')),
-          DropdownMenuItem(
-            value: 'with_sightings',
-            child: Text('Con registros'),
-          ),
-          DropdownMenuItem(
-            value: 'without_sightings',
-            child: Text('Sin registros'),
-          ),
-        ],
-        onChanged: (value) => setState(() {
-          _selectedSightingStatus = value ?? _all;
-          _page = 0;
-        }),
-      ),
-      _speciesFilterDropdown(
-        label: 'Imagen',
-        value: _selectedPhoto,
-        items: const [
-          DropdownMenuItem(value: _all, child: Text('Con y sin imagen')),
-          DropdownMenuItem(value: 'with_photo', child: Text('Con imagen')),
-          DropdownMenuItem(value: 'without_photo', child: Text('Sin imagen')),
-        ],
-        onChanged: (value) => setState(() {
-          _selectedPhoto = value ?? _all;
-          _page = 0;
-        }),
-      ),
-      _speciesFilterDropdown(
-        label: 'Nombre científico',
-        value: _selectedScientificName,
-        items: const [
-          DropdownMenuItem(value: _all, child: Text('Todos')),
-          DropdownMenuItem(
-            value: 'with_name',
-            child: Text('Con nombre científico'),
-          ),
-          DropdownMenuItem(
-            value: 'without_name',
-            child: Text('Sin nombre científico'),
-          ),
-        ],
-        onChanged: (value) => setState(() {
-          _selectedScientificName = value ?? _all;
-          _page = 0;
-        }),
-      ),
-      _speciesFilterDropdown(
-        label: 'Fecha de registro',
-        value: _selectedRegistrationPeriod,
-        items: const [
-          DropdownMenuItem(value: _all, child: Text('Cualquier fecha')),
-          DropdownMenuItem(value: '30', child: Text('Últimos 30 días')),
-          DropdownMenuItem(value: '90', child: Text('Últimos 90 días')),
-          DropdownMenuItem(value: 'custom', child: Text('Rango personalizado')),
-        ],
-        onChanged: _selectRegistrationPeriod,
-      ),
-    ];
-
-    final searchField = TextField(
-      controller: _searchController,
-      onChanged: (query) => setState(() {
-        _searchQuery = query.trim().toLowerCase();
-        _page = 0;
-      }),
-      decoration: const InputDecoration(
-        hintText: 'Buscar por nombre, hábitat, descripción o nombre científico',
-        prefixIcon: Icon(Icons.search_rounded),
-        isDense: true,
-      ),
-    );
-    final exportButton = OutlinedButton.icon(
-      onPressed: filtered.isEmpty
-          ? null
-          : () {
-              CsvExporter.exportSpecies(filtered);
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text('Exportadas ${filtered.length} especies'),
-                ),
-              );
-            },
-      icon: const Icon(Icons.download_outlined, size: 18),
-      label: const Text('Exportar'),
-    );
-
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: AppTheme.cardDecoration(),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            alignment: WrapAlignment.spaceBetween,
-            children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    'Filtros del catálogo',
-                    style: TextStyle(
-                      color: AppColors.textPrimary,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    '${activeFilters.length} activos',
-                    style: TextStyle(
-                      color: AppColors.textSecondary,
-                      fontSize: 12,
-                    ),
-                  ),
-                ],
+            PanelStat(
+              icon: Icons.visibility_outlined,
+              label: 'Con avistamientos',
+              value: '${seen.length}',
+              selected: _selectedSightingStatus == 'with_sightings',
+              onTap: () => _updateFilters(
+                () => _selectedSightingStatus =
+                    _selectedSightingStatus == 'with_sightings'
+                    ? _all
+                    : 'with_sightings',
               ),
-              TextButton(
-                onPressed: activeFilters.isEmpty ? null : _clearFilters,
-                child: const Text('Limpiar filtros'),
+            ),
+            PanelStat(
+              icon: Icons.travel_explore_outlined,
+              label: 'Avistamientos registrados',
+              value: '$totalSightings',
+            ),
+            PanelStat(
+              icon: Icons.image_not_supported_outlined,
+              label: 'Fichas sin imagen',
+              value: '${total - withImage}',
+              selected: _selectedPhoto == 'without_photo',
+              onTap: () => _updateFilters(
+                () => _selectedPhoto = _selectedPhoto == 'without_photo'
+                    ? _all
+                    : 'without_photo',
+              ),
+            ),
+          ],
+        ),
+        if (_showCharts) ...[
+          const SizedBox(height: 14),
+          PanelGrid(
+            minItemWidth: 420,
+            maxColumns: 2,
+            children: [
+              PanelCard(
+                title: 'Avistamientos por especie',
+                subtitle: 'Presiona una especie para ver su ficha',
+                height: chartHeight,
+                child: PanelBarList(
+                  unit: 'avistamientos',
+                  emptyMessage: 'Ninguna especie tiene avistamientos todavía.',
+                  entries: [
+                    for (final item in seen.take(5))
+                      PanelBarEntry(
+                        item['name_common']?.toString() ?? 'Sin nombre',
+                        _sightings(item),
+                        onTap: () => _showSpeciesDetails(context, item),
+                      ),
+                  ],
+                ),
+              ),
+              PanelCard(
+                title: 'Estado de las fichas',
+                subtitle: 'Especies que ya tienen cada dato',
+                height: chartHeight,
+                child: PanelMeterList(
+                  entries: [
+                    (label: 'Imagen', value: withImage, total: total),
+                    (
+                      label: 'Nombre científico',
+                      value: countWith('name_scientific'),
+                      total: total,
+                    ),
+                    (
+                      label: 'Hábitat',
+                      value: countWith('habitat'),
+                      total: total,
+                    ),
+                    (
+                      label: 'Descripción',
+                      value: countWith('description'),
+                      total: total,
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
-          const SizedBox(height: 8),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              if (constraints.maxWidth < 720) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    searchField,
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            '${filtered.length} resultados',
-                            style: AppTheme.bodyStyle(),
-                          ),
-                        ),
-                        exportButton,
-                      ],
-                    ),
-                  ],
-                );
-              }
-              return Row(
-                children: [
-                  Expanded(child: searchField),
-                  const SizedBox(width: 12),
-                  Text(
-                    '${filtered.length} resultados',
-                    style: AppTheme.bodyStyle(),
-                  ),
-                  const SizedBox(width: 8),
-                  exportButton,
-                ],
-              );
-            },
+        ],
+      ],
+    );
+  }
+
+  Widget _buildToolbar(
+    List<Map<String, dynamic>> filtered,
+    int total,
+    Map<String, String> habitatOptions,
+  ) {
+    final range = _customRegistrationRange;
+    final habitats = {
+      _all: 'Todos los hábitats',
+      ...habitatOptions,
+      _missing: 'Hábitat no especificado',
+    };
+    const sightingOptions = {
+      _all: 'Todas',
+      'with_sightings': 'Con avistamientos',
+      'without_sightings': 'Sin avistamientos',
+    };
+    const photoOptions = {
+      _all: 'Todas',
+      'with_photo': 'Con imagen',
+      'without_photo': 'Sin imagen',
+    };
+    const scientificOptions = {
+      _all: 'Todas',
+      'with_name': 'Con nombre científico',
+      'without_name': 'Sin nombre científico',
+    };
+    final periodOptions = {
+      _all: 'Cualquier fecha',
+      '30': 'Últimos 30 días',
+      '90': 'Últimos 90 días',
+      'custom': _selectedRegistrationPeriod == 'custom' && range != null
+          ? '${_formatSpeciesFilterDate(range.start)} a '
+                '${_formatSpeciesFilterDate(range.end)}'
+          : 'Elegir fechas',
+    };
+
+    return PanelToolbar(
+      search: PanelSearchField(
+        controller: _searchController,
+        hint: 'Buscar por nombre, hábitat o descripción',
+        onChanged: (query) =>
+            _updateFilters(() => _searchQuery = query.trim().toLowerCase()),
+      ),
+      trailing: [
+        SegmentedButton<bool>(
+          showSelectedIcon: false,
+          style: SegmentedButton.styleFrom(
+            minimumSize: const Size(0, 44),
+            foregroundColor: AppColors.textSecondary,
+            selectedForegroundColor: AppColors.primary,
+            selectedBackgroundColor: AppColors.primaryLight,
+            side: BorderSide(color: AppColors.divider),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
           ),
-          const SizedBox(height: 10),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final columns = constraints.maxWidth >= 1400
-                  ? 5
-                  : constraints.maxWidth >= 860
-                  ? 3
-                  : constraints.maxWidth >= 540
-                  ? 2
-                  : 1;
-              const spacing = 8.0;
-              final fieldWidth =
-                  (constraints.maxWidth - spacing * (columns - 1)) / columns;
-              return Wrap(
-                spacing: spacing,
-                runSpacing: spacing,
-                children: fields
-                    .map(
-                      (field) =>
-                          SizedBox(width: fieldWidth, height: 68, child: field),
-                    )
-                    .toList(),
-              );
-            },
-          ),
-          if (activeFilters.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 6,
-              runSpacing: 4,
-              children: activeFilters
-                  .map(
-                    (label) => Chip(
-                      label: Text(label),
-                      visualDensity: VisualDensity.compact,
-                      padding: EdgeInsets.zero,
-                    ),
-                  )
-                  .toList(),
+          segments: const [
+            ButtonSegment(
+              value: false,
+              icon: Icon(Icons.grid_view_rounded, size: 17),
+              label: Text('Catálogo'),
+            ),
+            ButtonSegment(
+              value: true,
+              icon: Icon(Icons.table_rows_outlined, size: 17),
+              label: Text('Tabla'),
             ),
           ],
+          selected: {_showTable},
+          onSelectionChanged: (value) =>
+              setState(() => _showTable = value.first),
+        ),
+        OutlinedButton.icon(
+          onPressed: filtered.isEmpty
+              ? null
+              : () {
+                  CsvExporter.exportSpecies(filtered);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('Exportadas ${filtered.length} especies'),
+                    ),
+                  );
+                },
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size(0, 44),
+            foregroundColor: AppColors.primary,
+            side: BorderSide(color: AppColors.divider),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
+          ),
+          icon: const Icon(Icons.download_outlined, size: 18),
+          label: const Text('Exportar'),
+        ),
+      ],
+      filters: [
+        PanelFilter<_SpeciesSort>(
+          label: 'Orden',
+          icon: Icons.sort_rounded,
+          value: _sort,
+          options: const {
+            _SpeciesSort.name: 'Nombre',
+            _SpeciesSort.sightings: 'Más avistadas',
+            _SpeciesSort.created: 'Más recientes',
+          },
+          onChanged: _setSort,
+        ),
+        PanelFilter<String>(
+          label: 'Hábitat',
+          icon: Icons.forest_outlined,
+          value: _selectedHabitat,
+          defaultValue: _all,
+          options: habitats,
+          onChanged: (value) => _updateFilters(() => _selectedHabitat = value),
+        ),
+        PanelFilter<String>(
+          label: 'Avistamientos',
+          icon: Icons.visibility_outlined,
+          value: _selectedSightingStatus,
+          defaultValue: _all,
+          options: sightingOptions,
+          onChanged: (value) =>
+              _updateFilters(() => _selectedSightingStatus = value),
+        ),
+        PanelFilter<String>(
+          label: 'Imagen',
+          icon: Icons.image_outlined,
+          value: _selectedPhoto,
+          defaultValue: _all,
+          options: photoOptions,
+          onChanged: (value) => _updateFilters(() => _selectedPhoto = value),
+        ),
+        PanelFilter<String>(
+          label: 'Nombre científico',
+          icon: Icons.science_outlined,
+          value: _selectedScientificName,
+          defaultValue: _all,
+          options: scientificOptions,
+          onChanged: (value) =>
+              _updateFilters(() => _selectedScientificName = value),
+        ),
+        PanelFilter<String>(
+          label: 'Fecha de registro',
+          icon: Icons.calendar_month_outlined,
+          value: _selectedRegistrationPeriod,
+          defaultValue: _all,
+          options: periodOptions,
+          onChanged: _selectRegistrationPeriod,
+        ),
+      ],
+      resultLabel: filtered.length == total
+          ? '$total especies'
+          : '${filtered.length} de $total especies',
+      activeFilters: [
+        if (_searchQuery.isNotEmpty)
+          (
+            label: 'Búsqueda: $_searchQuery',
+            onRemove: () => _updateFilters(() {
+              _searchQuery = '';
+              _searchController.clear();
+            }),
+          ),
+        if (_selectedHabitat != _all)
+          (
+            label: habitats[_selectedHabitat] ?? 'Hábitat',
+            onRemove: () => _updateFilters(() => _selectedHabitat = _all),
+          ),
+        if (_selectedSightingStatus != _all)
+          (
+            label: sightingOptions[_selectedSightingStatus]!,
+            onRemove: () =>
+                _updateFilters(() => _selectedSightingStatus = _all),
+          ),
+        if (_selectedPhoto != _all)
+          (
+            label: photoOptions[_selectedPhoto]!,
+            onRemove: () => _updateFilters(() => _selectedPhoto = _all),
+          ),
+        if (_selectedScientificName != _all)
+          (
+            label: scientificOptions[_selectedScientificName]!,
+            onRemove: () =>
+                _updateFilters(() => _selectedScientificName = _all),
+          ),
+        if (_selectedRegistrationPeriod != _all)
+          (
+            label: periodOptions[_selectedRegistrationPeriod]!,
+            onRemove: () => _selectRegistrationPeriod(_all),
+          ),
+      ],
+      onClear: _clearFilters,
+    );
+  }
+
+  Widget _buildResults(List<Map<String, dynamic>> filtered, int maxSightings) {
+    final start = _page * _pageSize;
+    final pageSpecies = filtered.skip(start).take(_pageSize).toList();
+    final pagination = _LocalPagination(
+      count: filtered.length,
+      pageSize: _pageSize,
+      page: _page,
+      onPageChanged: (page) => setState(() => _page = page),
+    );
+
+    if (!_showTable) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          PanelGrid(
+            minItemWidth: 250,
+            maxColumns: 6,
+            children: [
+              for (final item in pageSpecies)
+                _SpeciesCard(
+                  key: ValueKey(item['id']),
+                  species: item,
+                  onDetails: () => _showSpeciesDetails(context, item),
+                  onEdit: () => widget.onEdit(item),
+                  onDelete: () => widget.onDelete(item),
+                ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          pagination,
         ],
-      ),
+      );
+    }
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isWide = constraints.maxWidth >= 720;
+        return Container(
+          decoration: AppTheme.cardDecoration(),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            children: [
+              if (isWide)
+                _SpeciesTableHeader(
+                  sort: _sort,
+                  ascending: _sortAscending,
+                  onSort: _sortByColumn,
+                ),
+              for (final (index, item) in pageSpecies.indexed) ...[
+                if (index > 0) Divider(height: 1, color: AppColors.divider),
+                _SpeciesAdminRow(
+                  key: ValueKey(item['id']),
+                  species: item,
+                  isWide: isWide,
+                  maxSightingCount: maxSightings,
+                  onDetails: () => _showSpeciesDetails(context, item),
+                  onEdit: () => widget.onEdit(item),
+                  onDelete: () => widget.onDelete(item),
+                ),
+              ],
+              pagination,
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -550,7 +650,7 @@ class _SpeciesTabState extends State<_SpeciesTab> {
                       imagePath: species['image_url']?.toString(),
                       size: 220,
                       fullWidth: true,
-                      bucketName: 'species',
+                      bucketName: 'species-images',
                     ),
                   ),
                 const SizedBox(height: 16),
@@ -654,57 +754,13 @@ class _SpeciesTabState extends State<_SpeciesTab> {
             (a, b) => a.value.toLowerCase().compareTo(b.value.toLowerCase()),
           );
         final orderedHabitatOptions = Map.fromEntries(sortedHabitats);
-        final filtered = _filterSpecies(allSpecies);
-
-        final activeFilters = <String>[];
-        if (_searchQuery.isNotEmpty) {
-          activeFilters.add('Búsqueda: $_searchQuery');
-        }
-        if (_selectedHabitat != _all) {
-          activeFilters.add(
-            _selectedHabitat == _missing
-                ? 'Hábitat no especificado'
-                : orderedHabitatOptions[_selectedHabitat] ?? 'Hábitat',
-          );
-        }
-        if (_selectedPhoto != _all) {
-          activeFilters.add(
-            _selectedPhoto == 'with_photo' ? 'Con imagen' : 'Sin imagen',
-          );
-        }
-        if (_selectedScientificName != _all) {
-          activeFilters.add(
-            _selectedScientificName == 'with_name'
-                ? 'Con nombre científico'
-                : 'Sin nombre científico',
-          );
-        }
-        if (_selectedSightingStatus != _all) {
-          activeFilters.add(
-            _selectedSightingStatus == 'with_sightings'
-                ? 'Con avistamientos'
-                : 'Sin avistamientos',
-          );
-        }
-        if (_selectedRegistrationPeriod != _all) {
-          final range = _customRegistrationRange;
-          activeFilters.add(
-            _selectedRegistrationPeriod == 'custom' && range != null
-                ? '${_formatSpeciesFilterDate(range.start)} – ${_formatSpeciesFilterDate(range.end)}'
-                : 'Últimos $_selectedRegistrationPeriod días',
-          );
-        }
+        final filtered = _sortSpecies(_filterSpecies(allSpecies));
 
         final pageCount = (filtered.length / _pageSize).ceil();
         if (pageCount > 0 && _page >= pageCount) _page = pageCount - 1;
         if (pageCount == 0) _page = 0;
-        final start = _page * _pageSize;
-        final end = start + _pageSize < filtered.length
-            ? start + _pageSize
-            : filtered.length;
-        final pageSpecies = filtered.sublist(start, end);
-        final maxSightingCount = filtered.fold<int>(0, (maximum, species) {
-          final count = (species['sightings_count'] as num?)?.toInt() ?? 0;
+        final maxSightings = filtered.fold<int>(0, (maximum, species) {
+          final count = _sightings(species);
           return count > maximum ? count : maximum;
         });
 
@@ -720,69 +776,41 @@ class _SpeciesTabState extends State<_SpeciesTab> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final title = Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Especies', style: AppTheme.headingStyle()),
-                        const SizedBox(height: 3),
-                        Text(
-                          '${allSpecies.length} registradas',
-                          style: AppTheme.bodyStyle(),
-                        ),
-                      ],
-                    );
-                    final actions = Wrap(
-                      spacing: 8,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        IconButton(
-                          tooltip: 'Actualizar catálogo',
-                          onPressed: widget.onRetry,
-                          icon: const Icon(Icons.refresh_rounded),
-                        ),
-                        FilledButton.icon(
-                          onPressed: widget.onCreate,
-                          icon: const Icon(Icons.add, size: 18),
-                          label: const Text('Nueva especie'),
-                          style: FilledButton.styleFrom(
-                            backgroundColor: AppColors.primary,
-                            foregroundColor: Colors.white,
-                          ),
-                        ),
-                      ],
-                    );
-                    if (constraints.maxWidth < 560) {
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          title,
-                          const SizedBox(height: 8),
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: actions,
-                          ),
-                        ],
-                      );
-                    }
-                    return Row(
-                      children: [
-                        Expanded(child: title),
-                        actions,
-                      ],
-                    );
-                  },
+                PanelHeader(
+                  title: 'Especies',
+                  subtitle: 'Catálogo que consulta la aplicación móvil',
+                  actions: [
+                    PanelChartsToggle(
+                      visible: _showCharts,
+                      onPressed: () =>
+                          setState(() => _showCharts = !_showCharts),
+                    ),
+                    IconButton(
+                      tooltip: 'Actualizar catálogo',
+                      onPressed: widget.onRetry,
+                      icon: const Icon(Icons.refresh_rounded, size: 20),
+                    ),
+                    FilledButton.icon(
+                      onPressed: widget.onCreate,
+                      icon: const Icon(Icons.add, size: 18),
+                      label: const Text('Nueva especie'),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppColors.primary,
+                        foregroundColor: Colors.white,
+                        minimumSize: const Size(0, 44),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 12),
-                _buildSummaryCards(allSpecies),
-                const SizedBox(height: 12),
-                _buildFilterPanel(
+                const SizedBox(height: 16),
+                _buildSummary(allSpecies),
+                const SizedBox(height: 14),
+                _buildToolbar(
                   filtered,
+                  allSpecies.length,
                   orderedHabitatOptions,
-                  activeFilters,
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 14),
                 if (filtered.isEmpty)
                   SizedBox(
                     height: 220,
@@ -796,51 +824,7 @@ class _SpeciesTabState extends State<_SpeciesTab> {
                     ),
                   )
                 else
-                  LayoutBuilder(
-                    builder: (context, constraints) {
-                      final isWide = constraints.maxWidth >= 720;
-                      return Container(
-                        decoration: BoxDecoration(
-                          color: AppColors.surface,
-                          border: Border.all(color: AppColors.divider),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        clipBehavior: Clip.antiAlias,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (isWide) const _SpeciesTableHeader(),
-                            ListView.separated(
-                              shrinkWrap: true,
-                              physics: const NeverScrollableScrollPhysics(),
-                              itemCount: pageSpecies.length,
-                              separatorBuilder: (_, _) =>
-                                  Divider(height: 1, color: AppColors.divider),
-                              itemBuilder: (context, index) {
-                                final item = pageSpecies[index];
-                                return _SpeciesAdminRow(
-                                  species: item,
-                                  isWide: isWide,
-                                  maxSightingCount: maxSightingCount,
-                                  onDetails: () =>
-                                      _showSpeciesDetails(context, item),
-                                  onEdit: () => widget.onEdit(item),
-                                  onDelete: () => widget.onDelete(item),
-                                );
-                              },
-                            ),
-                            _LocalPagination(
-                              count: filtered.length,
-                              pageSize: _pageSize,
-                              page: _page,
-                              onPageChanged: (page) =>
-                                  setState(() => _page = page),
-                            ),
-                          ],
-                        ),
-                      );
-                    },
-                  ),
+                  _buildResults(filtered, maxSightings),
               ],
             ),
           ),
@@ -850,22 +834,185 @@ class _SpeciesTabState extends State<_SpeciesTab> {
   }
 }
 
-class _SpeciesTableHeader extends StatelessWidget {
-  const _SpeciesTableHeader();
+/// Ficha del catálogo con foto.
+class _SpeciesCard extends StatelessWidget {
+  final Map<String, dynamic> species;
+  final VoidCallback onDetails;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
+
+  const _SpeciesCard({
+    super.key,
+    required this.species,
+    required this.onDetails,
+    required this.onEdit,
+    required this.onDelete,
+  });
 
   @override
   Widget build(BuildContext context) {
+    final scientificName = species['name_scientific']?.toString().trim() ?? '';
+    final habitat = species['habitat']?.toString().trim() ?? '';
+    final sightings = (species['sightings_count'] as num?)?.toInt() ?? 0;
+
+    return Material(
+      color: AppColors.surface,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppTheme.cardRadius),
+        side: BorderSide(color: AppColors.divider),
+      ),
+      child: InkWell(
+        onTap: onDetails,
+        hoverColor: AppColors.primary.withValues(alpha: 0.05),
+        child: Padding(
+          padding: const EdgeInsets.all(10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              DetectionThumbnail(
+                imagePath: species['image_url']?.toString(),
+                size: 150,
+                fullWidth: true,
+                bucketName: 'species-images',
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 12, 4, 0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      species['name_common']?.toString() ?? 'Sin nombre',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: AppColors.textPrimary,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    Text(
+                      scientificName.isEmpty
+                          ? 'Sin nombre científico'
+                          : scientificName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: AppColors.textSecondary,
+                        fontSize: 12.5,
+                        fontStyle: FontStyle.italic,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      height: 38,
+                      child: Text(
+                        habitat.isEmpty ? 'Hábitat no especificado' : habitat,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTheme.bodyStyle(),
+                      ),
+                    ),
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.visibility_outlined,
+                          size: 16,
+                          color: AppColors.textSecondary,
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            sightings == 1
+                                ? '1 avistamiento'
+                                : '$sightings avistamientos',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: AppColors.textPrimary,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        _SpeciesActions(onEdit: onEdit, onDelete: onDelete),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SpeciesActions extends StatelessWidget {
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
+
+  const _SpeciesActions({required this.onEdit, required this.onDelete});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconButton(
+          tooltip: 'Editar especie',
+          onPressed: onEdit,
+          visualDensity: VisualDensity.compact,
+          color: AppColors.textSecondary,
+          icon: const Icon(Icons.edit_outlined, size: 18),
+        ),
+        IconButton(
+          tooltip: 'Eliminar especie',
+          onPressed: onDelete,
+          visualDensity: VisualDensity.compact,
+          color: AppColors.error,
+          icon: const Icon(Icons.delete_outline, size: 18),
+        ),
+      ],
+    );
+  }
+}
+
+class _SpeciesTableHeader extends StatelessWidget {
+  final _SpeciesSort sort;
+  final bool ascending;
+  final ValueChanged<_SpeciesSort> onSort;
+
+  const _SpeciesTableHeader({
+    required this.sort,
+    required this.ascending,
+    required this.onSort,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    Widget header(String label, _SpeciesSort column) => PanelSortHeader(
+      label: label,
+      active: sort == column,
+      ascending: ascending,
+      onTap: () => onSort(column),
+    );
     return Container(
-      height: 42,
-      padding: const EdgeInsets.symmetric(horizontal: 14),
+      height: 44,
+      padding: const EdgeInsets.symmetric(horizontal: 16),
       color: AppColors.surfaceElevated,
       child: Row(
         children: [
-          const Expanded(flex: 4, child: _TableHeaderLabel('ESPECIE')),
-          const Expanded(flex: 2, child: _TableHeaderLabel('HÁBITAT')),
-          const SizedBox(width: 128, child: _TableHeaderLabel('AVISTAMIENTOS')),
-          const SizedBox(width: 132, child: _TableHeaderLabel('REGISTRO')),
-          const SizedBox(width: 88, child: _TableHeaderLabel('ACCIONES')),
+          const SizedBox(width: 60),
+          Expanded(flex: 3, child: header('Especie', _SpeciesSort.name)),
+          const Expanded(flex: 4, child: _TableHeaderLabel('Hábitat')),
+          SizedBox(
+            width: 150,
+            child: header('Avistamientos', _SpeciesSort.sightings),
+          ),
+          SizedBox(width: 140, child: header('Registro', _SpeciesSort.created)),
+          const SizedBox(width: 84, child: _TableHeaderLabel('Acciones')),
         ],
       ),
     );
@@ -881,6 +1028,7 @@ class _SpeciesAdminRow extends StatelessWidget {
   final VoidCallback onDelete;
 
   const _SpeciesAdminRow({
+    super.key,
     required this.species,
     required this.isWide,
     required this.maxSightingCount,
@@ -897,132 +1045,116 @@ class _SpeciesAdminRow extends StatelessWidget {
     final createdAt = _formatDate(species['created_at']?.toString());
     final sightingCount = (species['sightings_count'] as num?)?.toInt() ?? 0;
 
-    return SizedBox(
-      height: isWide ? 62 : 78,
-      child: Row(
-        children: [
-          Expanded(
-            flex: isWide ? 4 : 1,
-            child: InkWell(
-              onTap: onDetails,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 8,
-                ),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
+    return InkWell(
+      onTap: onDetails,
+      hoverColor: AppColors.primary.withValues(alpha: 0.05),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        child: Row(
+          children: [
+            DetectionThumbnail(
+              imagePath: species['image_url']?.toString(),
+              size: 46,
+              bucketName: 'species-images',
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              flex: 3,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    commonName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: AppColors.textPrimary,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  if (scientificName.isNotEmpty)
                     Text(
-                      commonName,
+                      scientificName,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: AppColors.textPrimary,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
+                        color: AppColors.textSecondary,
+                        fontSize: 12,
+                        fontStyle: FontStyle.italic,
                       ),
                     ),
-                    if (scientificName.isNotEmpty)
-                      Text(
-                        scientificName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: AppColors.textSecondary,
-                          fontSize: 11,
-                          fontStyle: FontStyle.italic,
-                        ),
-                      ),
-                    if (!isWide)
-                      Text(
-                        '$sightingCount avistamientos · $habitat · $createdAt',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTheme.bodyStyle(),
-                      ),
-                  ],
+                  if (!isWide)
+                    Text(
+                      '$sightingCount avistamientos · $habitat',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTheme.bodyStyle(),
+                    ),
+                ],
+              ),
+            ),
+            if (isWide) ...[
+              Expanded(
+                flex: 4,
+                child: Padding(
+                  padding: const EdgeInsets.only(right: 20),
+                  child: Text(
+                    habitat,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTheme.bodyStyle(),
+                  ),
                 ),
               ),
-            ),
-          ),
-          if (isWide) ...[
-            Expanded(
-              flex: 2,
-              child: Text(
-                habitat,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppTheme.bodyStyle(),
-              ),
-            ),
-            SizedBox(
-              width: 128,
-              child: Padding(
-                padding: const EdgeInsets.only(right: 12),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
+              SizedBox(
+                width: 150,
+                child: Row(
                   children: [
-                    Text(
-                      '$sightingCount',
-                      style: TextStyle(
-                        color: AppColors.textPrimary,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
+                    SizedBox(
+                      width: 28,
+                      child: Text(
+                        '$sightingCount',
+                        style: TextStyle(
+                          color: AppColors.textPrimary,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
-                    const SizedBox(height: 4),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(4),
+                    SizedBox(
+                      width: 90,
                       child: LinearProgressIndicator(
                         value: maxSightingCount == 0
                             ? 0
                             : (sightingCount / maxSightingCount)
                                   .clamp(0.0, 1.0)
                                   .toDouble(),
-                        minHeight: 5,
+                        minHeight: 6,
+                        borderRadius: BorderRadius.circular(3),
                         color: AppColors.primary,
-                        backgroundColor: AppColors.surfaceElevated,
+                        backgroundColor: AppColors.primaryLight,
                       ),
                     ),
                   ],
                 ),
               ),
-            ),
-            SizedBox(
-              width: 132,
-              child: Text(
-                createdAt,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppTheme.bodyStyle(),
+              SizedBox(
+                width: 140,
+                child: Text(
+                  createdAt,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTheme.bodyStyle(),
+                ),
               ),
+            ],
+            SizedBox(
+              width: 84,
+              child: _SpeciesActions(onEdit: onEdit, onDelete: onDelete),
             ),
           ],
-          SizedBox(
-            width: isWide ? 88 : 96,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                IconButton(
-                  tooltip: 'Editar especie',
-                  onPressed: onEdit,
-                  visualDensity: VisualDensity.compact,
-                  icon: const Icon(Icons.edit_outlined, size: 18),
-                ),
-                IconButton(
-                  tooltip: 'Eliminar especie',
-                  onPressed: onDelete,
-                  visualDensity: VisualDensity.compact,
-                  color: AppColors.error,
-                  icon: const Icon(Icons.delete_outline, size: 18),
-                ),
-              ],
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -1051,46 +1183,6 @@ class _SpeciesDetailField extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Text(value, style: TextStyle(color: AppColors.textPrimary)),
-        ],
-      ),
-    );
-  }
-}
-
-class _SpeciesSummaryCard extends StatelessWidget {
-  final String value;
-  final String label;
-
-  const _SpeciesSummaryCard({required this.value, required this.label});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 72,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.divider),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Text(
-            value,
-            style: TextStyle(
-              color: AppColors.textPrimary,
-              fontSize: 19,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(color: AppColors.textSecondary, fontSize: 11),
-          ),
         ],
       ),
     );

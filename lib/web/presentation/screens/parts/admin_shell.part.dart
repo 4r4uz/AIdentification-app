@@ -21,7 +21,7 @@ class _Sidebar extends StatelessWidget {
             const SizedBox(height: 18),
             _SidebarNavItem(
               icon: Icons.dashboard_outlined,
-              label: 'Dashboard',
+              label: 'Resumen',
               isSelected: selectedTab == AdminTab.dashboard,
               onTap: () => onSelectTab(AdminTab.dashboard),
             ),
@@ -39,7 +39,7 @@ class _Sidebar extends StatelessWidget {
             ),
             _SidebarNavItem(
               icon: Icons.biotech_outlined,
-              label: 'Laboratorio IA',
+              label: 'Análisis IA',
               isSelected: selectedTab == AdminTab.animalAnalysis,
               onTap: () => onSelectTab(AdminTab.animalAnalysis),
             ),
@@ -77,16 +77,65 @@ class _Sidebar extends StatelessWidget {
   Widget _buildLogo() {
     return const Padding(
       padding: EdgeInsets.fromLTRB(18, 22, 18, 4),
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: Text(
-          'AnimalPedia',
-          style: TextStyle(
-            color: Colors.white,
-            fontSize: 18,
-            fontWeight: FontWeight.w700,
-          ),
+      child: _PanelBrand(color: Colors.white, detailColor: Colors.white70),
+    );
+  }
+}
+
+/// Logo de la app con el nombre del panel.
+class _PanelBrand extends StatelessWidget {
+  final Color color;
+  final Color detailColor;
+
+  const _PanelBrand({required this.color, required this.detailColor});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const _PanelLogo(size: 42),
+        const SizedBox(width: 12),
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'AnimalPedia',
+              style: TextStyle(
+                color: color,
+                fontSize: 18,
+                height: 1.2,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.3,
+              ),
+            ),
+            Text(
+              'Panel administrativo',
+              style: TextStyle(color: detailColor, fontSize: 12, height: 1.3),
+            ),
+          ],
         ),
+      ],
+    );
+  }
+}
+
+class _PanelLogo extends StatelessWidget {
+  final double size;
+
+  const _PanelLogo({required this.size});
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(size * 0.26),
+      child: Image.asset(
+        'assets/icons/app_icon.png',
+        width: size,
+        height: size,
+        filterQuality: FilterQuality.medium,
+        excludeFromSemantics: true,
       ),
     );
   }
@@ -171,10 +220,10 @@ class _DesktopNavigation extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 58,
-      padding: const EdgeInsets.symmetric(horizontal: 30),
+      height: 54,
+      padding: const EdgeInsets.fromLTRB(30, 0, 30, 10),
       decoration: BoxDecoration(
-        color: AppColors.background,
+        color: AppColors.surface,
         border: Border(bottom: BorderSide(color: AppColors.divider)),
       ),
       child: SingleChildScrollView(
@@ -186,26 +235,20 @@ class _DesktopNavigation extends StatelessWidget {
               padding: const EdgeInsets.only(right: 4),
               child: InkWell(
                 onTap: () => onSelectTab(item.$3),
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(10),
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 140),
-                  height: 58,
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  height: 40,
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
                   decoration: BoxDecoration(
-                    border: Border(
-                      bottom: BorderSide(
-                        color: selected
-                            ? AppColors.primary
-                            : Colors.transparent,
-                        width: 2,
-                      ),
-                    ),
+                    color: selected ? AppColors.primaryLight : null,
+                    borderRadius: BorderRadius.circular(10),
                   ),
                   child: Row(
                     children: [
                       Icon(
                         item.$1,
-                        size: 17,
+                        size: 18,
                         color: selected
                             ? AppColors.primary
                             : AppColors.textSecondary,
@@ -217,7 +260,7 @@ class _DesktopNavigation extends StatelessWidget {
                           color: selected
                               ? AppColors.primary
                               : AppColors.textSecondary,
-                          fontSize: 12,
+                          fontSize: 13,
                           fontWeight: selected
                               ? FontWeight.w700
                               : FontWeight.w500,
@@ -266,10 +309,12 @@ class _TopBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       height: 72,
-      padding: const EdgeInsets.symmetric(horizontal: 28),
+      padding: EdgeInsets.symmetric(horizontal: showMenu ? 12 : 30),
       decoration: BoxDecoration(
-        color: AppColors.background,
-        border: Border(bottom: BorderSide(color: AppColors.divider)),
+        color: AppColors.surface,
+        border: showMenu
+            ? Border(bottom: BorderSide(color: AppColors.divider))
+            : null,
       ),
       child: Row(
         children: [
@@ -281,29 +326,28 @@ class _TopBar extends StatelessWidget {
                 icon: const Icon(Icons.menu_rounded),
               ),
             ),
-            const SizedBox(width: 8),
-          ],
-          if (!showMenu) ...[
-            Text(
-              'AnimalPedia',
-              style: TextStyle(
-                color: AppColors.textPrimary,
-                fontSize: 16,
-                fontWeight: FontWeight.w800,
+            const SizedBox(width: 4),
+            const _PanelLogo(size: 32),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: AppColors.textPrimary,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
-            const SizedBox(width: 24),
-          ],
-          Expanded(
-            child: Text(
-              title,
-              style: TextStyle(
-                color: AppColors.textPrimary,
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-              ),
+          ] else ...[
+            _PanelBrand(
+              color: AppColors.textPrimary,
+              detailColor: AppColors.textSecondary,
             ),
-          ),
+            const Spacer(),
+          ],
           const SizedBox(width: 12),
           if (!showMenu)
             Tooltip(
@@ -314,13 +358,13 @@ class _TopBar extends StatelessWidget {
                   : 'Servicio no disponible',
               child: InkWell(
                 onTap: checkingService ? null : onRefreshService,
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(12),
                 child: Container(
-                  height: 36,
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  height: 44,
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
                   decoration: BoxDecoration(
                     color: AppColors.surface,
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(12),
                     border: Border.all(color: AppColors.divider),
                   ),
                   child: Row(
@@ -354,8 +398,8 @@ class _TopBar extends StatelessWidget {
                           color: serviceHealthy
                               ? AppColors.textPrimary
                               : AppColors.error,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ],
@@ -369,6 +413,13 @@ class _TopBar extends StatelessWidget {
             builder: (context, themeMode, _) {
               final isDark = themeMode == ThemeMode.dark;
               return IconButton(
+                style: IconButton.styleFrom(
+                  fixedSize: const Size(44, 44),
+                  side: BorderSide(color: AppColors.divider),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
                 tooltip: isDark ? 'Usar tema claro' : 'Usar tema oscuro',
                 onPressed: WebThemeController.toggle,
                 icon: Icon(
@@ -379,7 +430,7 @@ class _TopBar extends StatelessWidget {
               );
             },
           ),
-          const SizedBox(width: 4),
+          const SizedBox(width: 10),
           PopupMenuButton<_AccountMenuAction>(
             tooltip: 'Cuenta',
             offset: const Offset(0, 8),
@@ -463,32 +514,33 @@ class _TopBar extends StatelessWidget {
               ),
             ],
             child: Container(
-              padding: EdgeInsets.symmetric(
-                horizontal: showMenu ? 7 : 12,
-                vertical: 7,
-              ),
+              height: 44,
+              padding: EdgeInsets.symmetric(horizontal: showMenu ? 6 : 10),
               decoration: BoxDecoration(
                 color: AppColors.surface,
                 border: Border.all(color: AppColors.divider),
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(12),
               ),
               child: Row(
                 children: [
                   ProfileAvatar(
                     name: accountName,
                     avatarUrl: avatarUrl,
-                    radius: 17,
+                    radius: 15,
                   ),
                   if (!showMenu) ...[
                     const SizedBox(width: 10),
-                    Text(
-                      accountName ?? 'Administrador',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: AppColors.textPrimary,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 180),
+                      child: Text(
+                        accountName ?? 'Administrador',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: AppColors.textPrimary,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
                     const SizedBox(width: 8),
