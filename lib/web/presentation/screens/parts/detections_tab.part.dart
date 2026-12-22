@@ -220,15 +220,15 @@ class _DetectionsTabState extends State<_DetectionsTab> {
       final rawConfidence = detection['confidence'];
       final confidence = _normalizeConfidence(rawConfidence);
       if (_selectedConfidence == 'high' &&
-          (rawConfidence == null || confidence < 70)) {
+          (rawConfidence == null || confidence < 80)) {
         return false;
       }
       if (_selectedConfidence == 'medium' &&
-          (rawConfidence == null || confidence < 40 || confidence >= 70)) {
+          (rawConfidence == null || confidence < 60 || confidence >= 80)) {
         return false;
       }
       if (_selectedConfidence == 'low' &&
-          (rawConfidence == null || confidence >= 40)) {
+          (rawConfidence == null || confidence >= 60)) {
         return false;
       }
       if (_selectedConfidence == 'unavailable' && rawConfidence != null) {
@@ -439,9 +439,9 @@ class _DetectionsTabState extends State<_DetectionsTab> {
         value: _selectedConfidence,
         items: const [
           DropdownMenuItem(value: _all, child: Text('Cualquier nivel')),
-          DropdownMenuItem(value: 'high', child: Text('Alta · 70% o más')),
-          DropdownMenuItem(value: 'medium', child: Text('Media · 40–69%')),
-          DropdownMenuItem(value: 'low', child: Text('Baja · menos de 40%')),
+          DropdownMenuItem(value: 'high', child: Text('Alta · 80% o más')),
+          DropdownMenuItem(value: 'medium', child: Text('Media · 60–79%')),
+          DropdownMenuItem(value: 'low', child: Text('Baja · menos de 60%')),
           DropdownMenuItem(value: 'unavailable', child: Text('Sin dato')),
         ],
         onChanged: (value) =>
@@ -698,10 +698,8 @@ class _DetectionsTabState extends State<_DetectionsTab> {
                       children: [
                         if (MediaQuery.sizeOf(context).width >= 900)
                           Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 20,
-                              vertical: 12,
-                            ),
+                            // 10 px extra a la derecha, como la lista.
+                            padding: const EdgeInsets.fromLTRB(20, 12, 30, 12),
                             decoration: BoxDecoration(
                               color: AppColors.surfaceElevated,
                               border: Border(

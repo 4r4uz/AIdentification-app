@@ -49,8 +49,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   late Future<List<Map<String, dynamic>>> _recentDetectionsFuture;
   late Future<List<Map<String, dynamic>>> _allDetectionsFuture;
   late Future<List<Map<String, dynamic>>> _detectionsFuture;
-  late Future<List<Map<String, dynamic>>> _speciesFuture;
+  Future<List<Map<String, dynamic>>>? _speciesFuture;
   late Future<List<Map<String, dynamic>>> _usersFuture;
+  bool _isOpeningDetection = false;
 
   @override
   void initState() {
@@ -112,6 +113,19 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       _statsFuture = _adminService.getDashboardStats();
       _usersFuture = _adminService.getUsersList();
     });
+  }
+
+  /// Devuelve el catálogo y lo consulta si aún no se había cargado.
+  ///
+  /// Retorna `null` si la consulta falla, para reintentarla la próxima vez.
+  Future<List<Map<String, dynamic>>?> _getSpeciesCatalog() async {
+    final request = _speciesFuture ??= _adminService.getSpeciesList();
+    try {
+      return await request;
+    } catch (_) {
+      if (identical(_speciesFuture, request)) _speciesFuture = null;
+      return null;
+    }
   }
 
   Future<void> _handleLogout() async {
@@ -240,6 +254,15 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   Future<void> _showDetectionDetailsDialog(
     Map<String, dynamic> detection,
   ) async {
+    // Evita abrir dos diálogos mientras se carga el catálogo.
+    if (_isOpeningDetection) return;
+    _isOpeningDetection = true;
+    final loadedCatalog = await _getSpeciesCatalog();
+    _isOpeningDetection = false;
+    if (!mounted) return;
+
+    final catalogFailed = loadedCatalog == null;
+    final speciesCatalog = loadedCatalog ?? const <Map<String, dynamic>>[];
     final detectionId = detection['id'] as int?;
     final species = detection['species'] as Map<String, dynamic>?;
     final profile = detection['profiles'] as Map<String, dynamic>?;
@@ -256,16 +279,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         ? '${(lat as num).toStringAsFixed(5)}, ${(lng as num).toStringAsFixed(5)}'
         : 'Sin coordenadas GPS';
 
-    List<Map<String, dynamic>> speciesCatalog = [];
-    try {
-      speciesCatalog = await _speciesFuture;
-    } catch (_) {}
-
     int? selectedSpeciesId =
         (detection['species_id'] as int?) ?? (species?['id'] as int?);
     bool isSaving = false;
-
-    if (!mounted) return;
 
     await showDialog(
       context: context,
@@ -393,6 +409,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                           ),
                           const SizedBox(height: 10),
                           DropdownButtonFormField<int>(
+                            isExpanded: true,
                             initialValue:
                                 speciesCatalog.any(
                                   (s) => s['id'] == selectedSpeciesId,
@@ -406,6 +423,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                             ),
                             decoration: InputDecoration(
                               labelText: 'Especie asignada',
+                              errorText: catalogFailed
+                                  ? 'No se pudo cargar el catálogo. Cierra y vuelve a intentar.'
+                                  : null,
                               labelStyle: TextStyle(
                                 color: AppColors.textSecondary,
                                 fontSize: 12.5,
@@ -430,6 +450,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                                 value: id,
                                 child: Text(
                                   sci.isNotEmpty ? '$name ($sci)' : name,
+                                  overflow: TextOverflow.ellipsis,
                                 ),
                               );
                             }).toList(),
@@ -985,7 +1006,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         return const AnimalAnalysisScreen();
       case AdminTab.species:
         return _SpeciesTab(
-          speciesFuture: _speciesFuture,
+          speciesFuture: _speciesFuture ??= _adminService.getSpeciesList(),
           onCreate: () => _showSpeciesFormDialog(),
           onEdit: (s) => _showSpeciesFormDialog(existingSpecies: s),
           onDelete: _handleDeleteSpecies,

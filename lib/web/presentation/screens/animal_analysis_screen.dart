@@ -454,7 +454,7 @@ class _AnimalAnalysisScreenState extends State<AnimalAnalysisScreen> {
   Widget _buildReport(WebAnimalAnalysisReport report) {
     final result = report.pipelineResult;
     final detected = result['bounding_box'] is Map;
-    final prediction = result['prediction']?.toString() ?? '';
+    final label = result['label']?.toString().trim() ?? '';
     final alternatives = result['alternative_predictions'];
     final detection = _detectionFromReport(report);
     final json = const JsonEncoder.withIndent('  ').convert(
@@ -490,9 +490,7 @@ class _AnimalAnalysisScreenState extends State<AnimalAnalysisScreen> {
           children: [
             _InfoCard(
               label: 'Identificación',
-              value: prediction.isEmpty
-                  ? (result['label']?.toString() ?? 'Sin clasificación')
-                  : prediction,
+              value: label.isEmpty ? 'Sin clasificación' : label,
             ),
             _InfoCard(
               label: 'Confianza de especie',
