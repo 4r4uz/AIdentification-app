@@ -1,10 +1,11 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '/mobile/core/theme/app_theme.dart';
 import '/mobile/core/theme/colors.dart';
 import '/mobile/core/service_locator.dart';
 import '/mobile/features/auth/presentation/widgets/auth_input.dart';
-import 'package:flutter/services.dart';
+import '/mobile/features/auth/presentation/screens/otp_verification.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -51,9 +52,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
     setState(() => _isLoading = true);
 
     try {
+      final email = _emailController.text.trim();
       final user = await _authService
           .signUp(
-            email: _emailController.text.trim(),
+            email: email,
             password: _passwordController.text,
             username: _usernameController.text.trim(),
           )
@@ -63,19 +65,20 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
       if (user == null) {
         setState(() {
-          _errorMessage =
-              'No se pudo crear la cuenta. Revisa tus datos e inténtalo nuevamente.';
+          _errorMessage = 'No se pudo crear la cuenta. Revisa tus datos e inténtalo nuevamente.';
         });
         return;
       }
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text('Registro exitoso. Ahora inicia sesión.'),
-          backgroundColor: context.palette.success,
-        ),
+      final verified = await Navigator.of(context).push<bool>(
+        MaterialPageRoute(builder: (_) => OtpVerificationScreen(email: email)),
       );
-      Navigator.pop(context);
+
+      if (!mounted) return;
+
+      if (verified == true) {
+        Navigator.of(context).pop(true);
+      }
     } catch (error) {
       debugPrint('RegisterScreen: error en registro: $error');
       if (mounted) {
@@ -99,13 +102,15 @@ class _RegisterScreenState extends State<RegisterScreen> {
       appBar: AppBar(
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_rounded),
-          onPressed: () => Navigator.pop(context),
+          onPressed: _isLoading ? null : () => Navigator.pop(context),
         ),
         actions: [
           IconButton(
             tooltip: 'Cerrar',
             icon: const Icon(Icons.close_rounded),
-            onPressed: () => Navigator.of(context).maybePop(),
+            onPressed: _isLoading
+                ? null
+                : () => Navigator.of(context).maybePop(),
           ),
         ],
       ),
@@ -223,8 +228,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                     !_obscureConfirmPassword,
                               );
                             },
-                            validator: (value) => AuthValidators
-                                .confirmPassword(value, _passwordController.text),
+                            validator: (value) =>
+                                AuthValidators.confirmPassword(
+                                  value,
+                                  _passwordController.text,
+                                ),
                           ),
                           const SizedBox(height: 22),
                           AuthErrorBanner(

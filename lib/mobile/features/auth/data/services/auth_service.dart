@@ -25,6 +25,40 @@ class AuthService {
         },
       );
 
+      final user = response.user;
+      if (user != null) {
+        if (user.identities == null || user.identities!.isEmpty) {
+          throw const AuthException(
+            'Este correo electrónico ya está registrado. Inicia sesión o recupera tu contraseña.',
+          );
+        }
+
+        return UserModel(
+          id: user.id,
+          email: user.email ?? email,
+          username: username,
+          createdAt: DateTime.parse(user.createdAt),
+        );
+      }
+      return null;
+    } on AuthException {
+      rethrow;
+    } catch (e) {
+      throw Exception('Error en registro: ${e.toString()}');
+    }
+  }
+
+  Future<UserModel?> verifySignUpOtp({
+    required String email,
+    required String token,
+  }) async {
+    try {
+      final response = await _supabaseService.client.auth.verifyOTP(
+        type: OtpType.signup,
+        email: email.trim(),
+        token: token.trim(),
+      );
+
       if (response.user != null) {
         final profile = await _supabaseService.client
             .from('profiles')
@@ -42,13 +76,27 @@ class AuthService {
         return UserModel(
           id: response.user!.id,
           email: response.user!.email ?? email,
-          username: username,
           createdAt: DateTime.parse(response.user!.createdAt),
         );
       }
       return null;
+    } on AuthException {
+      rethrow;
     } catch (e) {
-      throw Exception('Error en registro: ${e.toString()}');
+      throw Exception('Error al verificar el código: ${e.toString()}');
+    }
+  }
+
+  Future<void> resendSignUpOtp(String email) async {
+    try {
+      await _supabaseService.client.auth.resend(
+        type: OtpType.signup,
+        email: email.trim(),
+      );
+    } on AuthException {
+      rethrow;
+    } catch (e) {
+      throw Exception('Error al reenviar el código: ${e.toString()}');
     }
   }
 
@@ -80,6 +128,39 @@ class AuthService {
       await _supabaseService.client.auth.resetPasswordForEmail(email);
     } catch (e) {
       throw Exception('Error al restablecer contraseña: ${e.toString()}');
+    }
+  }
+
+  Future<void> verifyRecoveryOtp({
+    required String email,
+    required String token,
+  }) async {
+    try {
+      final response = await _supabaseService.client.auth.verifyOTP(
+        type: OtpType.recovery,
+        email: email.trim(),
+        token: token.trim(),
+      );
+
+      if (response.session == null) {
+        throw const AuthException('Código inválido o expirado.');
+      }
+    } on AuthException {
+      rethrow;
+    } catch (e) {
+      throw Exception('Error al verificar el código: ${e.toString()}');
+    }
+  }
+
+  Future<void> updatePassword(String newPassword) async {
+    try {
+      await _supabaseService.client.auth.updateUser(
+        UserAttributes(password: newPassword),
+      );
+    } on AuthException {
+      rethrow;
+    } catch (e) {
+      throw Exception('Error al actualizar la contraseña: ${e.toString()}');
     }
   }
 

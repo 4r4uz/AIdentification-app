@@ -1,3 +1,4 @@
+import 'package:aidentification_app/mobile/features/auth/presentation/screens/reset_password.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '/mobile/core/theme/app_theme.dart';
@@ -119,12 +120,15 @@ class _LoginScreenState extends State<LoginScreen> {
           .timeout(const Duration(seconds: 20));
 
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text('Se envió un email de recuperación'),
-          backgroundColor: context.palette.success,
-        ),
+      setState(() => _isResetting = false);
+
+      final updated = await Navigator.of(context).push<bool>(
+        MaterialPageRoute(builder: (_) => ResetPasswordScreen(email: email)),
       );
+
+      if (updated == true && mounted) {
+        Navigator.of(context).pop(true);
+      }
     } catch (error) {
       debugPrint('LoginScreen: error al recuperar contraseña: $error');
       if (mounted) {
