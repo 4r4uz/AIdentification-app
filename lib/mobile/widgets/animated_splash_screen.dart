@@ -17,8 +17,8 @@ class _AnimatedSplashScreenState extends State<AnimatedSplashScreen>
   static const _asset = 'assets/icons/splash_anim.riv';
   static const _staticLogo = 'assets/icons/splash_logo.png';
 
-  /// La animación dura 2.5s (150 fotogramas a 60 fps) + un pequeño margen
-  static const _animationDuration = Duration(milliseconds: 2570);
+  /// La animación dura 1.5s + un pequeño margen
+  static const _animationDuration = Duration(milliseconds: 1700);
 
   File? _file;
   RiveWidgetController? _controller;
@@ -30,6 +30,7 @@ class _AnimatedSplashScreenState extends State<AnimatedSplashScreen>
 
   bool _hidingStarted = false;
   bool _splashRemoved = false;
+  bool _precached = false;
 
   @override
   void initState() {
@@ -37,7 +38,7 @@ class _AnimatedSplashScreenState extends State<AnimatedSplashScreen>
 
     _exitController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 450),
+      duration: const Duration(milliseconds: 550),
     );
 
     final curved = CurvedAnimation(
@@ -65,6 +66,20 @@ class _AnimatedSplashScreenState extends State<AnimatedSplashScreen>
     _load();
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_precached) return;
+    _precached = true;
+
+    final binding = WidgetsBinding.instance;
+    binding.deferFirstFrame();
+    precacheImage(
+      const AssetImage(_staticLogo),
+      context,
+    ).whenComplete(binding.allowFirstFrame);
+  }
+
   Future<void> _load() async {
     try {
       final file = await File.asset(_asset, riveFactory: Factory.rive);
@@ -75,7 +90,7 @@ class _AnimatedSplashScreenState extends State<AnimatedSplashScreen>
       }
       final controller = RiveWidgetController(
         file,
-        artboardSelector: ArtboardSelector.byName('splash_anim'),
+        artboardSelector: ArtboardSelector.byName('splash_logo'),
         stateMachineSelector: StateMachineSelector.byName('State Machine 1'),
       );
       if (!mounted) {
@@ -130,8 +145,8 @@ class _AnimatedSplashScreenState extends State<AnimatedSplashScreen>
                   backgroundColor: const Color(0xFF100D18),
                   body: Center(
                     child: SizedBox(
-                      width: 290,
-                      height: 290,
+                      width: 288,
+                      height: 288,
                       child: controller == null
                           ? Image.asset(
                               _staticLogo,

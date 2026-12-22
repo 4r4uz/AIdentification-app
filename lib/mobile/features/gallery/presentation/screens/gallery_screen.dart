@@ -627,6 +627,13 @@ class _SpeciesCard extends StatelessWidget {
                           : palette.border,
                       borderRadius: BorderRadius.circular(18),
                     ),
+                    child: _SpeciesImage(
+                      species: species,
+                      width: double.infinity,
+                      height: 130,
+                      borderRadius: 16,
+                      silhouette: !isUnlocked,
+                    ),
                   ),
                 ),
                 Expanded(
@@ -755,30 +762,11 @@ class _SpeciesImageState extends State<_SpeciesImage> {
                 frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
                   Widget result = child;
                   if (widget.silhouette) {
-                    final tint = palette.textPrimary;
                     result = ColorFiltered(
-                      colorFilter: ColorFilter.matrix(<double>[
-                        0,
-                        0,
-                        0,
-                        0,
-                        tint.r * 255 * 0.15,
-                        0,
-                        0,
-                        0,
-                        0,
-                        tint.g * 255 * 0.15,
-                        0,
-                        0,
-                        0,
-                        0,
-                        tint.b * 255 * 0.15,
-                        0,
-                        0,
-                        0,
-                        1,
-                        0,
-                      ]),
+                      colorFilter: ColorFilter.mode(
+                        palette.textPrimary.withValues(alpha: 0.45),
+                        BlendMode.srcIn,
+                      ),
                       child: result,
                     );
                   }
