@@ -6,6 +6,8 @@ import '/mobile/features/gallery/data/models/species_model.dart';
 import '/mobile/core/theme/app_theme.dart';
 import '/mobile/core/theme/colors.dart';
 
+import 'package:cached_network_image/cached_network_image.dart';
+
 class GalleryScreen extends StatefulWidget {
   final bool isActive;
   final bool isAuthenticated;
@@ -625,42 +627,6 @@ class _SpeciesCard extends StatelessWidget {
                           : palette.border,
                       borderRadius: BorderRadius.circular(18),
                     ),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(16),
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          _SpeciesImage(
-                            species: species,
-                            width: double.infinity,
-                            height: 130,
-                            borderRadius: 0,
-                            silhouette: !isUnlocked,
-                            padding: const EdgeInsets.all(8),
-                          ),
-                          if (isUnlocked)
-                            Positioned(
-                              top: 10,
-                              right: 10,
-                              child: Container(
-                                width: 30,
-                                height: 30,
-                                decoration: BoxDecoration(
-                                  color: palette.surface.withValues(
-                                    alpha: 0.92,
-                                  ),
-                                  shape: BoxShape.circle,
-                                ),
-                                child: Icon(
-                                  Icons.eco_rounded,
-                                  color: palette.primary,
-                                  size: 17,
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
                   ),
                 ),
                 Expanded(
@@ -734,10 +700,6 @@ class _SpeciesImageState extends State<_SpeciesImage> {
     setState(() => _retryCount++);
   }
 
-  /// Devuelve el proveedor de imagen con decodificación reducida.
-  /// Se usa ResizeImagePolicy.fit para NO deformar la imagen cuando se
-  /// indican ancho y alto a la vez (con cacheWidth + cacheHeight en
-  /// Image.network la imagen se decodifica a tamaño exacto y se estira).
   ImageProvider _buildProvider(String url, double dpr) {
     final int? cacheW = widget.width.isFinite
         ? (widget.width * dpr).round()
@@ -746,7 +708,7 @@ class _SpeciesImageState extends State<_SpeciesImage> {
         ? (widget.height * dpr).round()
         : null;
 
-    final base = NetworkImage(url);
+    final base = CachedNetworkImageProvider(url);
     if (cacheW == null && cacheH == null) return base;
 
     return ResizeImage(
@@ -763,7 +725,6 @@ class _SpeciesImageState extends State<_SpeciesImage> {
     final imageUrl = widget.species.imageUrl?.trim();
     final isSmall = widget.height < 64;
 
-    // Mayor contraste para la silueta
     final backgroundColor = widget.silhouette
         ? palette.surfaceMuted
         : palette.surface;
@@ -792,52 +753,41 @@ class _SpeciesImageState extends State<_SpeciesImage> {
                 alignment: Alignment.center,
                 isAntiAlias: true,
                 frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
-                  if (frame == null && !wasSynchronouslyLoaded) {
-                    return const SizedBox.shrink();
+                  Widget result = child;
+                  if (widget.silhouette) {
+                    final tint = palette.textPrimary;
+                    result = ColorFiltered(
+                      colorFilter: ColorFilter.matrix(<double>[
+                        0,
+                        0,
+                        0,
+                        0,
+                        tint.r * 255 * 0.15,
+                        0,
+                        0,
+                        0,
+                        0,
+                        tint.g * 255 * 0.15,
+                        0,
+                        0,
+                        0,
+                        0,
+                        tint.b * 255 * 0.15,
+                        0,
+                        0,
+                        0,
+                        1,
+                        0,
+                      ]),
+                      child: result,
+                    );
                   }
-                  if (!widget.silhouette) return child;
-                  final tint = palette.textPrimary;
-                  return ColorFiltered(
-                    colorFilter: ColorFilter.matrix(<double>[
-                      0,
-                      0,
-                      0,
-                      0,
-                      tint.r * 255 * 0.15,
-                      0,
-                      0,
-                      0,
-                      0,
-                      tint.g * 255 * 0.15,
-                      0,
-                      0,
-                      0,
-                      0,
-                      tint.b * 255 * 0.15,
-                      0,
-                      0,
-                      0,
-                      1,
-                      0,
-                    ]),
-                    child: child,
-                  );
-                },
-                loadingBuilder: (context, child, loadingProgress) {
-                  if (loadingProgress == null) return child;
-                  return Center(
-                    child: SizedBox(
-                      width: isSmall ? 16 : 22,
-                      height: isSmall ? 16 : 22,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: palette.primary,
-                        value: loadingProgress.expectedTotalBytes == null
-                            ? null
-                            : loadingProgress.cumulativeBytesLoaded /
-                                  loadingProgress.expectedTotalBytes!,
-                      ),
-                    ),
+                  if (wasSynchronouslyLoaded) return result;
+                  return AnimatedOpacity(
+                    opacity: frame == null ? 0 : 1,
+                    duration: const Duration(milliseconds: 220),
+                    curve: Curves.easeOut,
+                    child: result,
                   );
                 },
                 errorBuilder: (context, error, stackTrace) {

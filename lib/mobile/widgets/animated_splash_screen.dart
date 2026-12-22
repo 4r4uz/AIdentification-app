@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:rive/rive.dart';
+import 'package:rive/rive.dart' hide Animation;
 
 import '/mobile/app/navigation/bottom_navigation.dart';
 
@@ -12,101 +12,143 @@ class AnimatedSplashScreen extends StatefulWidget {
   State<AnimatedSplashScreen> createState() => _AnimatedSplashScreenState();
 }
 
-class _AnimatedSplashScreenState extends State<AnimatedSplashScreen> {
+class _AnimatedSplashScreenState extends State<AnimatedSplashScreen>
+    with SingleTickerProviderStateMixin {
   static const _asset = 'assets/icons/splash_anim.riv';
-  static const _animationName = 'Timeline 1';
+  static const _staticLogo = 'assets/icons/splash_logo.png';
 
-  static const _animationDuration = Duration(milliseconds: 2000);
+  /// La animación dura 2.5s (150 fotogramas a 60 fps) + un pequeño margen
+  static const _animationDuration = Duration(milliseconds: 2570);
 
   File? _file;
-  Artboard? _artboard;
-  SingleAnimationPainter? _painter;
+  RiveWidgetController? _controller;
   Timer? _timer;
-  bool _navigated = false;
+
+  late final AnimationController _exitController;
+  late final Animation<double> _fadeAnimation;
+  late final Animation<Offset> _slideAnimation;
+
+  bool _hidingStarted = false;
+  bool _splashRemoved = false;
 
   @override
   void initState() {
     super.initState();
+
+    _exitController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 450),
+    );
+
+    final curved = CurvedAnimation(
+      parent: _exitController,
+      curve: Curves.easeOutCubic,
+    );
+
+    _fadeAnimation = Tween<double>(begin: 1.0, end: 0.0).animate(curved);
+
+    _slideAnimation = Tween<Offset>(
+      begin: const Offset(0.0, 0.06),
+      end: Offset.zero,
+    ).animate(curved);
+
+    _exitController.addStatusListener((status) {
+      if (status == AnimationStatus.completed && mounted) {
+        _controller?.dispose();
+        _file?.dispose();
+        _controller = null;
+        _file = null;
+        setState(() => _splashRemoved = true);
+      }
+    });
+
     _load();
   }
 
   Future<void> _load() async {
     try {
       final file = await File.asset(_asset, riveFactory: Factory.rive);
-      final artboard = file?.defaultArtboard();
-      if (file == null || artboard == null) {
-        _goToHome();
+      if (file == null) {
+        debugPrint('[Splash] File.asset devolvió null');
+        _hideSplash();
         return;
       }
+      final controller = RiveWidgetController(
+        file,
+        artboardSelector: ArtboardSelector.byName('splash_anim'),
+        stateMachineSelector: StateMachineSelector.byName('State Machine 1'),
+      );
       if (!mounted) {
-        artboard.dispose();
+        controller.dispose();
         file.dispose();
         return;
       }
       setState(() {
         _file = file;
-        _artboard = artboard;
-        _painter = SingleAnimationPainter(_animationName);
+        _controller = controller;
       });
-      _timer = Timer(_animationDuration, _goToHome);
+      _timer = Timer(_animationDuration, _hideSplash);
     } catch (error) {
       debugPrint('[Splash] No se pudo cargar la animación: $error');
-      _goToHome();
+      _hideSplash();
     }
   }
 
-  void _goToHome() {
-    if (_navigated || !mounted) return;
-    _navigated = true;
-    Navigator.of(context).pushReplacement(
-      PageRouteBuilder(
-        transitionDuration: const Duration(milliseconds: 550),
-        pageBuilder: (context, animation, secondaryAnimation) =>
-            const BottomNavigation(),
-        transitionsBuilder: (context, animation, secondaryAnimation, child) {
-          final curved = CurvedAnimation(
-            parent: animation,
-            curve: Curves.easeOutCubic,
-          );
-          return FadeTransition(
-            opacity: curved,
-            child: SlideTransition(
-              position: Tween<Offset>(
-                begin: const Offset(0.0, 0.06),
-                end: Offset.zero,
-              ).animate(curved),
-              child: child,
-            ),
-          );
-        },
-      ),
-    );
+  void _hideSplash() {
+    if (_hidingStarted || !mounted) return;
+    _hidingStarted = true;
+    _exitController.forward();
   }
 
   @override
   void dispose() {
     _timer?.cancel();
-    _painter?.dispose();
-    _artboard?.dispose();
+    _exitController.dispose();
+    _controller?.dispose();
     _file?.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final artboard = _artboard;
-    final painter = _painter;
-    return Scaffold(
-      backgroundColor: const Color(0xFF100D18),
-      body: Center(
-        child: SizedBox(
-          width: 320,
-          height: 320,
-          child: artboard == null || painter == null
-              ? const SizedBox.shrink()
-              : RiveArtboardWidget(artboard: artboard, painter: painter),
+    final controller = _controller;
+
+    return Stack(
+      children: [
+        SlideTransition(
+          position: _slideAnimation,
+          child: const BottomNavigation(),
         ),
-      ),
+
+        if (!_splashRemoved)
+          Positioned.fill(
+            child: IgnorePointer(
+              ignoring: _hidingStarted,
+              child: FadeTransition(
+                opacity: _fadeAnimation,
+                child: Scaffold(
+                  backgroundColor: const Color(0xFF100D18),
+                  body: Center(
+                    child: SizedBox(
+                      width: 290,
+                      height: 290,
+                      child: controller == null
+                          ? Image.asset(
+                              _staticLogo,
+                              fit: BoxFit.contain,
+                              gaplessPlayback: true,
+                            )
+                          : RiveWidget(
+                              controller: controller,
+                              fit: Fit.contain,
+                            ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }
