@@ -20,9 +20,7 @@ class AnalyticsChartsSection extends StatefulWidget {
 
 class _AnalyticsChartsSectionState extends State<AnalyticsChartsSection> {
   static const _quickRanges = [7, 30, 90];
-  static const _maximumDayRange = 3650;
 
-  final _daysController = TextEditingController(text: '14');
   late DateTime _rangeStart;
   late DateTime _rangeEnd;
   late DateTime _draftStart;
@@ -41,35 +39,10 @@ class _AnalyticsChartsSectionState extends State<AnalyticsChartsSection> {
     _detectionsFuture = widget.loadDetections(_rangeStart, _rangeEnd);
   }
 
-  @override
-  void dispose() {
-    _daysController.dispose();
-    super.dispose();
-  }
-
   void _selectDays(int days) {
-    if (days < 1 || days > _maximumDayRange) {
-      _showMessage('Ingresa una cantidad entre 1 y $_maximumDayRange días.');
-      return;
-    }
-
-    _daysController.text = days.toString();
     final now = DateTime.now();
     final start = _calendarDaysAgo(now, days - 1);
-    _loadRange(
-      start,
-      _endOfDay(now),
-      preset: _quickRanges.contains(days) ? days : null,
-    );
-  }
-
-  void _applyDayCount() {
-    final days = int.tryParse(_daysController.text.trim());
-    if (days == null) {
-      _showMessage('Ingresa una cantidad válida de días.');
-      return;
-    }
-    _selectDays(days);
+    _loadRange(start, _endOfDay(now), preset: days);
   }
 
   void _loadRange(DateTime start, DateTime end, {int? preset}) {
@@ -133,95 +106,34 @@ class _AnalyticsChartsSectionState extends State<AnalyticsChartsSection> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Avistamientos',
-                  style: TextStyle(
-                    color: AppColors.textPrimary,
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-              Icon(Icons.insights_outlined, size: 19, color: AppColors.primary),
-            ],
+          Text(
+            'Avistamientos',
+            style: TextStyle(
+              color: AppColors.textPrimary,
+              fontSize: 15,
+              fontWeight: FontWeight.bold,
+            ),
           ),
           const SizedBox(height: 10),
           Wrap(
-            spacing: 10,
-            runSpacing: 8,
+            spacing: 6,
+            runSpacing: 6,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Text(
-                    'Rango rápido',
-                    style: TextStyle(
-                      color: AppColors.textSecondary,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  for (final days in _quickRanges)
-                    _RangeChip(
-                      label: '$days días',
-                      selected: _activePreset == days,
-                      onTap: () => _selectDays(days),
-                    ),
-                ],
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
-                ),
-                decoration: BoxDecoration(
-                  color: AppColors.surfaceElevated,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: AppColors.divider),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text('Últimos', style: AppTheme.bodyStyle()),
-                    const SizedBox(width: 8),
-                    SizedBox(
-                      width: 96,
-                      height: 38,
-                      child: TextField(
-                        controller: _daysController,
-                        keyboardType: TextInputType.number,
-                        textAlign: TextAlign.center,
-                        decoration: const InputDecoration(
-                          hintText: '14',
-                          suffixText: 'días',
-                          isDense: true,
-                          contentPadding: EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 8,
-                          ),
-                        ),
-                        onSubmitted: (_) => _applyDayCount(),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    OutlinedButton.icon(
-                      onPressed: _applyDayCount,
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size(0, 38),
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                      ),
-                      icon: const Icon(Icons.check_rounded, size: 16),
-                      label: const Text('Aplicar'),
-                    ),
-                  ],
+              Text(
+                'Rango rápido',
+                style: TextStyle(
+                  color: AppColors.textSecondary,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
+              for (final days in _quickRanges)
+                _RangeChip(
+                  label: '$days días',
+                  selected: _activePreset == days,
+                  onTap: () => _selectDays(days),
+                ),
             ],
           ),
           const SizedBox(height: 8),

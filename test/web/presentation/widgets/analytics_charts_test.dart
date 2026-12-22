@@ -3,7 +3,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
-  testWidgets('loads quick and custom day ranges', (tester) async {
+  testWidgets('shows quick and date ranges without day-count controls', (
+    tester,
+  ) async {
     final requestedRanges = <List<DateTime>>[];
 
     await tester.pumpWidget(
@@ -25,38 +27,21 @@ void main() {
 
     expect(_calendarDays(requestedRanges.last), 6);
     _expectWholeDay(requestedRanges.last);
+    expect(find.text('Últimos'), findsNothing);
+    expect(find.text('14'), findsNothing);
+    expect(find.text('Aplicar'), findsNothing);
+    expect(find.byType(TextField), findsNothing);
+    expect(find.byIcon(Icons.insights_outlined), findsNothing);
 
     await tester.tap(find.text('30 días'));
     await tester.pump();
     expect(_calendarDays(requestedRanges.last), 29);
     _expectWholeDay(requestedRanges.last);
 
-    await tester.enterText(find.byType(TextField), '45');
-    await tester.tap(find.widgetWithText(OutlinedButton, 'Aplicar'));
+    await tester.tap(find.text('90 días'));
     await tester.pump();
-    expect(_calendarDays(requestedRanges.last), 44);
+    expect(_calendarDays(requestedRanges.last), 89);
     _expectWholeDay(requestedRanges.last);
-
-    await tester.enterText(find.byType(TextField), '120');
-    await tester.tap(find.widgetWithText(OutlinedButton, 'Aplicar'));
-    await tester.pumpAndSettle();
-    expect(_calendarDays(requestedRanges.last), 119);
-    _expectWholeDay(requestedRanges.last);
-    expect(
-      find.byWidgetPredicate(
-        (widget) =>
-            widget is Text &&
-            RegExp(r'^\d{2}/\d{2}$').hasMatch(widget.data ?? ''),
-      ),
-      findsWidgets,
-    );
-
-    await tester.enterText(find.byType(TextField), '1');
-    await tester.tap(find.widgetWithText(OutlinedButton, 'Aplicar'));
-    await tester.pumpAndSettle();
-    expect(_calendarDays(requestedRanges.last), 0);
-    _expectWholeDay(requestedRanges.last);
-    expect(find.text('00:00'), findsNothing);
 
     await tester.tap(find.text('Desde'));
     await tester.pumpAndSettle();

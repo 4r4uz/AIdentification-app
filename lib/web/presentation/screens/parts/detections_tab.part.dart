@@ -57,7 +57,6 @@ class _DetectionsTabState extends State<_DetectionsTab> {
 
   String _searchQuery = '';
   String _selectedSpecies = _all;
-  String _selectedExplorer = _all;
   String _selectedHabitat = _all;
   String _selectedZone = _all;
   String _selectedDatePreset = _all;
@@ -98,7 +97,6 @@ class _DetectionsTabState extends State<_DetectionsTab> {
     setState(() {
       _searchQuery = '';
       _selectedSpecies = _all;
-      _selectedExplorer = _all;
       _selectedHabitat = _all;
       _selectedZone = _all;
       _selectedDatePreset = _all;
@@ -175,16 +173,12 @@ class _DetectionsTabState extends State<_DetectionsTab> {
       final species = detection['species'] as Map<String, dynamic>?;
       final profile = detection['profiles'] as Map<String, dynamic>?;
       final speciesId = detection['species_id']?.toString() ?? _withoutValue;
-      final userId = detection['user_id']?.toString() ?? _withoutValue;
       final habitat = species?['habitat']?.toString().trim();
       final habitatValue = habitat == null || habitat.isEmpty
           ? _withoutValue
           : habitat;
 
       if (_selectedSpecies != _all && speciesId != _selectedSpecies) {
-        return false;
-      }
-      if (_selectedExplorer != _all && userId != _selectedExplorer) {
         return false;
       }
       if (_selectedHabitat != _all && habitatValue != _selectedHabitat) {
@@ -336,22 +330,16 @@ class _DetectionsTabState extends State<_DetectionsTab> {
     List<ChileRegion> regions,
   ) {
     final speciesOptions = <String, String>{};
-    final explorerOptions = <String, String>{};
     final habitatOptions = <String, String>{};
 
     for (final detection in detections) {
       final species = detection['species'] as Map<String, dynamic>?;
-      final profile = detection['profiles'] as Map<String, dynamic>?;
       final speciesId = detection['species_id']?.toString() ?? _withoutValue;
       final speciesName =
           species?['name_common']?.toString().trim() ?? 'Sin clasificar';
       speciesOptions[speciesId] = speciesName.isEmpty
           ? 'Sin clasificar'
           : speciesName;
-
-      final userId = detection['user_id']?.toString() ?? _withoutValue;
-      final username = profile?['username']?.toString().trim() ?? 'Anónimo';
-      explorerOptions[userId] = username.isEmpty ? 'Anónimo' : username;
 
       final habitat = species?['habitat']?.toString().trim();
       habitatOptions[habitat == null || habitat.isEmpty
@@ -369,9 +357,6 @@ class _DetectionsTabState extends State<_DetectionsTab> {
     final activeFilters = <String>[];
     if (_selectedSpecies != _all) {
       activeFilters.add(speciesOptions[_selectedSpecies] ?? 'Especie');
-    }
-    if (_selectedExplorer != _all) {
-      activeFilters.add(explorerOptions[_selectedExplorer] ?? 'Explorador');
     }
     if (_selectedHabitat != _all) {
       activeFilters.add(habitatOptions[_selectedHabitat] ?? 'Hábitat');
@@ -409,13 +394,6 @@ class _DetectionsTabState extends State<_DetectionsTab> {
         items: _dropdownItems('Todas las especies', speciesOptions),
         onChanged: (value) =>
             _updateFilters(() => _selectedSpecies = value ?? _all),
-      ),
-      _filterDropdown(
-        label: 'Explorador',
-        value: _selectedExplorer,
-        items: _dropdownItems('Todos', explorerOptions),
-        onChanged: (value) =>
-            _updateFilters(() => _selectedExplorer = value ?? _all),
       ),
       _filterDropdown(
         label: 'Zona exacta del mapa',
@@ -483,7 +461,7 @@ class _DetectionsTabState extends State<_DetectionsTab> {
     ];
 
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(12),
       decoration: AppTheme.cardDecoration(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -497,8 +475,6 @@ class _DetectionsTabState extends State<_DetectionsTab> {
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.tune_rounded, color: AppColors.primary, size: 18),
-                  const SizedBox(width: 8),
                   Text(
                     'Filtros de avistamientos',
                     style: TextStyle(
@@ -522,16 +498,10 @@ class _DetectionsTabState extends State<_DetectionsTab> {
                 icon: const Icon(Icons.restart_alt_rounded, size: 17),
                 label: const Text('Limpiar filtros'),
               ),
-              TextButton.icon(
+              TextButton(
                 onPressed: () =>
                     setState(() => _filtersExpanded = !_filtersExpanded),
-                icon: Icon(
-                  _filtersExpanded
-                      ? Icons.expand_less_rounded
-                      : Icons.expand_more_rounded,
-                  size: 18,
-                ),
-                label: Text(
+                child: Text(
                   _filtersExpanded ? 'Ocultar filtros' : 'Mostrar filtros',
                 ),
               ),
@@ -548,7 +518,7 @@ class _DetectionsTabState extends State<_DetectionsTab> {
                     : constraints.maxWidth >= 540
                     ? 2
                     : 1;
-                const spacing = 10.0;
+                const spacing = 8.0;
                 final itemWidth =
                     (constraints.maxWidth - spacing * (columnCount - 1)) /
                     columnCount;
@@ -559,7 +529,7 @@ class _DetectionsTabState extends State<_DetectionsTab> {
                       .map(
                         (filter) => SizedBox(
                           width: itemWidth,
-                          height: 66,
+                          height: 62,
                           child: filter,
                         ),
                       )
@@ -730,7 +700,7 @@ class _DetectionsTabState extends State<_DetectionsTab> {
                           Container(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 20,
-                              vertical: 14,
+                              vertical: 12,
                             ),
                             decoration: BoxDecoration(
                               color: AppColors.surfaceElevated,
@@ -968,7 +938,7 @@ class _ModernDetectionRowState extends State<_ModernDetectionRow> {
         onTap: widget.onViewDetail,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 150),
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
           color: _isHovered
               ? AppColors.surfaceElevated.withValues(alpha: 0.65)
               : Colors.transparent,

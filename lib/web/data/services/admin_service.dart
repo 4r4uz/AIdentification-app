@@ -544,11 +544,52 @@ class AdminService {
           )
           .order('name_common', ascending: true);
 
-      return List<Map<String, dynamic>>.from(response);
+      final species = List<Map<String, dynamic>>.from(response);
+      final speciesIds = species
+          .map((item) => item['id'])
+          .whereType<num>()
+          .map((id) => id.toInt())
+          .toSet()
+          .toList();
+      final sightingCounts = await _getSpeciesSightingCounts(speciesIds);
+
+      for (final item in species) {
+        final id = (item['id'] as num?)?.toInt();
+        item['sightings_count'] = id == null ? 0 : sightingCounts[id] ?? 0;
+      }
+
+      return species;
     } catch (e) {
       debugPrint('[AdminService] Error en getSpeciesList: $e');
-      return [];
+      rethrow;
     }
+  }
+
+  Future<Map<int, int>> _getSpeciesSightingCounts(List<int> speciesIds) async {
+    if (speciesIds.isEmpty) return {};
+
+    const pageSize = 500;
+    final counts = <int, int>{};
+    for (var offset = 0; ; offset += pageSize) {
+      final response = await _client
+          .from('detections')
+          .select('species_id')
+          .inFilter('species_id', speciesIds)
+          .order('id', ascending: true)
+          .range(offset, offset + pageSize - 1);
+      final page = List<Map<String, dynamic>>.from(response);
+
+      for (final detection in page) {
+        final speciesId = (detection['species_id'] as num?)?.toInt();
+        if (speciesId != null) {
+          counts.update(speciesId, (count) => count + 1, ifAbsent: () => 1);
+        }
+      }
+
+      if (page.length < pageSize) break;
+    }
+
+    return counts;
   }
 
   Future<void> createSpecies(Map<String, dynamic> data) async {
