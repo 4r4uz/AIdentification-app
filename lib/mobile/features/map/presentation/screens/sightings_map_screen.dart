@@ -49,7 +49,10 @@ class _SightingsMapScreenState extends State<SightingsMapScreen>
       duration: const Duration(seconds: 3),
     )..repeat(reverse: true);
     _locationPulseAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(parent: _locationPulseController, curve: Curves.easeInOut),
+      CurvedAnimation(
+        parent: _locationPulseController,
+        curve: Curves.easeInOut,
+      ),
     );
   }
 
@@ -59,6 +62,7 @@ class _SightingsMapScreenState extends State<SightingsMapScreen>
     _loadGeneration++;
     super.dispose();
   }
+
   static final _chileMapBounds = LatLngBounds(
     LatLng(
       ChileRegion.chileBounds.minLatitude,
@@ -200,17 +204,40 @@ class _SightingsMapScreenState extends State<SightingsMapScreen>
       speciesId: speciesId,
       speciesName: species?.nameCommon,
       imageUrl: species?.imageUrl,
-      recordedAt: rawDate == null ? null : DateTime.tryParse(rawDate)?.toLocal(),
+      recordedAt: rawDate == null
+          ? null
+          : DateTime.tryParse(rawDate)?.toLocal(),
     );
   }
 
+  List<SightingMapRecord>? _cachedVisible;
+  List<SightingMapRecord>? _visibleSource;
+  List<ChileRegion>? _visibleRegions;
+  ChileRegion? _visibleRegion;
+  List<Marker>? _cachedMarkers;
+  List<SightingMapRecord>? _markerSource;
+  SightingMapDisplayMode? _markerMode;
+  double? _markerCellSize;
+  Color? _markerColor;
+
   List<SightingMapRecord> get _visibleSightings {
-    return _sightings.where((sighting) {
-      if (_selectedRegion case final region?) {
-        return region.contains(sighting.location);
-      }
-      return _regions.any((region) => region.contains(sighting.location));
-    }).toList();
+    if (_cachedVisible != null &&
+        identical(_visibleSource, _sightings) &&
+        identical(_visibleRegions, _regions) &&
+        identical(_visibleRegion, _selectedRegion)) {
+      return _cachedVisible!;
+    }
+    final selected = _selectedRegion;
+    final visible = _sightings
+        .where((sighting) {
+          if (selected != null) return selected.contains(sighting.location);
+          return findChileRegionContaining(sighting.location, _regions) != null;
+        })
+        .toList(growable: false);
+    _visibleSource = _sightings;
+    _visibleRegions = _regions;
+    _visibleRegion = selected;
+    return _cachedVisible = visible;
   }
 
   void _selectRegion(String? name) {
@@ -261,6 +288,7 @@ class _SightingsMapScreenState extends State<SightingsMapScreen>
           accuracy: LocationAccuracy.medium,
         ),
       ).timeout(const Duration(seconds: 10));
+      if (!mounted) return;
       final point = LatLng(position.latitude, position.longitude);
       final region = _regionAt(point);
       if (region == null) {
@@ -284,12 +312,8 @@ class _SightingsMapScreenState extends State<SightingsMapScreen>
     }
   }
 
-  ChileRegion? _regionAt(LatLng point) {
-    for (final region in _regions) {
-      if (region.contains(point)) return region;
-    }
-    return null;
-  }
+  ChileRegion? _regionAt(LatLng point) =>
+      findChileRegionContaining(point, _regions);
 
   void _onMapPositionChanged(MapCamera camera, bool _) {
     final cellSize = SightingClusterer.cellSizeForZoom(camera.zoom);
@@ -341,9 +365,7 @@ class _SightingsMapScreenState extends State<SightingsMapScreen>
             color: selected
                 ? primary.withValues(alpha: 0.12)
                 : Colors.transparent,
-            borderColor: selected
-                ? primary
-                : outline.withValues(alpha: 0.55),
+            borderColor: selected ? primary : outline.withValues(alpha: 0.55),
             borderStrokeWidth: selected ? 1.5 : 0.7,
           ),
         );
@@ -362,30 +384,41 @@ class _SightingsMapScreenState extends State<SightingsMapScreen>
   }
 
   List<Marker> _markers() {
+    final visible = _visibleSightings;
+    final color = context.palette.textPrimary;
+    if (_cachedMarkers != null &&
+        identical(_markerSource, visible) &&
+        _markerMode == _displayMode &&
+        _markerCellSize == _clusterCellSizeKm &&
+        _markerColor == color) {
+      return _cachedMarkers!;
+    }
+    _markerSource = visible;
+    _markerMode = _displayMode;
+    _markerCellSize = _clusterCellSizeKm;
+    _markerColor = color;
     if (_displayMode == SightingMapDisplayMode.grouped) {
-      return SightingClusterer.cluster(
-        _visibleSightings,
-        cellSizeKm: _clusterCellSizeKm,
-      )
-          .map(
-            (cluster) => Marker(
-              point: cluster.location,
-              width: SpeciesMapBubble.sizeForCell(cluster.cellSizeKm) + 4,
-              height: SpeciesMapBubble.sizeForCell(cluster.cellSizeKm) + 4,
-              child: GestureDetector(
-                onTap: () => _showClusterDetails(cluster),
-                child: SpeciesMapBubble(
-                  imageUrl: cluster.imageUrl,
-                  speciesName: cluster.speciesName,
-                  size: SpeciesMapBubble.sizeForCell(cluster.cellSizeKm),
+      return _cachedMarkers =
+          SightingClusterer.cluster(visible, cellSizeKm: _clusterCellSizeKm)
+              .map(
+                (cluster) => Marker(
+                  point: cluster.location,
+                  width: SpeciesMapBubble.sizeForCell(cluster.cellSizeKm) + 4,
+                  height: SpeciesMapBubble.sizeForCell(cluster.cellSizeKm) + 4,
+                  child: GestureDetector(
+                    onTap: () => _showClusterDetails(cluster),
+                    child: SpeciesMapBubble(
+                      imageUrl: cluster.imageUrl,
+                      speciesName: cluster.speciesName,
+                      size: SpeciesMapBubble.sizeForCell(cluster.cellSizeKm),
+                    ),
+                  ),
                 ),
-              ),
-            ),
-          )
-          .toList();
+              )
+              .toList();
     }
 
-    return _visibleSightings.map((sighting) {
+    return _cachedMarkers = visible.map((sighting) {
       return Marker(
         point: sighting.location,
         width: 40,
@@ -608,9 +641,8 @@ class _SightingsMapScreenState extends State<SightingsMapScreen>
                                 '${_clusterCellSizeKm.toInt()} km según zoom'
                           : 'Solo tus registros',
                       textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: context.palette.textSecondary,
-                      ),
+                      style: Theme.of(context).textTheme.bodySmall
+                          ?.copyWith(color: context.palette.textSecondary),
                     ),
                   ],
                 ),
@@ -885,9 +917,7 @@ class _LocationPulseMarker extends StatelessWidget {
               Icons.my_location,
               color: primaryColor,
               size: 28,
-              shadows: const [
-                Shadow(color: Colors.white, blurRadius: 4),
-              ],
+              shadows: const [Shadow(color: Colors.white, blurRadius: 4)],
             ),
           ],
         );
