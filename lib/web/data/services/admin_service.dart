@@ -243,87 +243,149 @@ class AdminService {
 
       final detections = List<Map<String, dynamic>>.from(response);
 
-      // 1. Extraemos IDs únicos de usuarios y de especies
-      final userIds = detections
-          .map((d) => d['user_id']?.toString())
-          .whereType<String>()
-          .toSet()
-          .toList();
-
-      final speciesIds = detections
-          .map((d) => d['species_id'])
-          .whereType<int>()
-          .toSet()
-          .toList();
-
-      final Map<String, Map<String, dynamic>> profilesById = {};
-      final Map<int, Map<String, dynamic>> speciesById = {};
-
-      // 2. Consultamos los perfiles asociados
-      if (userIds.isNotEmpty) {
-        try {
-          final profilesRes = await _client
-              .from('profiles')
-              .select('id, username, avatar_url')
-              .inFilter('id', userIds);
-
-          for (final p in profilesRes) {
-            final map = Map<String, dynamic>.from(p);
-            final id = map['id']?.toString();
-            if (id != null) profilesById[id] = map;
-          }
-        } catch (e) {
-          debugPrint('[AdminService] Aviso al cruzar profiles: $e');
-        }
-      }
-
-      // 3. Consultamos las especies asociadas
-      if (speciesIds.isNotEmpty) {
-        try {
-          final speciesRes = await _client
-              .from('species')
-              .select('id, name_common, name_scientific, habitat, image_url')
-              .inFilter('id', speciesIds);
-
-          for (final s in speciesRes) {
-            final map = Map<String, dynamic>.from(s);
-            final id = map['id'] as int?;
-            if (id != null) speciesById[id] = map;
-          }
-        } catch (e) {
-          debugPrint('[AdminService] Aviso al cruzar species: $e');
-        }
-      }
-
-      // 4. Inyectamos 'profiles' y 'species' en cada detección
-      for (final d in detections) {
-        final uid = d['user_id']?.toString();
-        final sid = d['species_id'] as int?;
-
-        d['profiles'] =
-            (uid != null ? profilesById[uid] : null) ??
-            {
-              'username': uid != null
-                  ? 'Usuario (${uid.substring(0, uid.length > 6 ? 6 : uid.length)})'
-                  : 'Anónimo',
-              'avatar_url': null,
-            };
-
-        d['species'] =
-            (sid != null ? speciesById[sid] : null) ??
-            {
-              'id': sid,
-              'name_common': sid != null ? 'Especie #$sid' : 'Sin clasificar',
-              'name_scientific': 'Pendiente de validación',
-              'image_url': null,
-            };
-      }
-
-      return detections;
+      return await _attachDetectionRelations(detections);
     } catch (e, stack) {
       debugPrint('[AdminService] Error en getRecentDetections: $e');
       debugPrint('[AdminService] StackTrace: $stack');
       return [];
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> getAllDetections() async {
+    const pageSize = 500;
+    final detections = <Map<String, dynamic>>[];
+
+    for (var offset = 0; ; offset += pageSize) {
+      final response = await _client
+          .from('detections')
+          .select('''
+            id,
+            user_id,
+            species_id,
+            image_path,
+            confidence,
+            location_lat,
+            location_lng,
+            created_at
+          ''')
+          .order('created_at', ascending: false)
+          .order('id', ascending: false)
+          .range(offset, offset + pageSize - 1);
+      final page = List<Map<String, dynamic>>.from(response);
+      detections.addAll(await _attachDetectionRelations(page));
+      if (page.length < pageSize) break;
+    }
+
+    return detections;
+  }
+
+  Future<List<Map<String, dynamic>>> _attachDetectionRelations(
+    List<Map<String, dynamic>> detections,
+  ) async {
+    // 1. Extraemos IDs únicos de usuarios y de especies
+    final userIds = detections
+        .map((d) => d['user_id']?.toString())
+        .whereType<String>()
+        .toSet()
+        .toList();
+
+    final speciesIds = detections
+        .map((d) => d['species_id'])
+        .whereType<int>()
+        .toSet()
+        .toList();
+
+    final Map<String, Map<String, dynamic>> profilesById = {};
+    final Map<int, Map<String, dynamic>> speciesById = {};
+
+    // 2. Consultamos los perfiles asociados
+    if (userIds.isNotEmpty) {
+      try {
+        final profilesRes = await _client
+            .from('profiles')
+            .select('id, username, avatar_url')
+            .inFilter('id', userIds);
+
+        for (final p in profilesRes) {
+          final map = Map<String, dynamic>.from(p);
+          final id = map['id']?.toString();
+          if (id != null) profilesById[id] = map;
+        }
+      } catch (e) {
+        debugPrint('[AdminService] Aviso al cruzar profiles: $e');
+      }
+    }
+
+    // 3. Consultamos las especies asociadas
+    if (speciesIds.isNotEmpty) {
+      try {
+        final speciesRes = await _client
+            .from('species')
+            .select('id, name_common, name_scientific, habitat, image_url')
+            .inFilter('id', speciesIds);
+
+        for (final s in speciesRes) {
+          final map = Map<String, dynamic>.from(s);
+          final id = map['id'] as int?;
+          if (id != null) speciesById[id] = map;
+        }
+      } catch (e) {
+        debugPrint('[AdminService] Aviso al cruzar species: $e');
+      }
+    }
+
+    // 4. Inyectamos 'profiles' y 'species' en cada detección
+    for (final d in detections) {
+      final uid = d['user_id']?.toString();
+      final sid = d['species_id'] as int?;
+
+      d['profiles'] =
+          (uid != null ? profilesById[uid] : null) ??
+          {
+            'username': uid != null
+                ? 'Usuario (${uid.substring(0, uid.length > 6 ? 6 : uid.length)})'
+                : 'Anónimo',
+            'avatar_url': null,
+          };
+
+      d['species'] =
+          (sid != null ? speciesById[sid] : null) ??
+          {
+            'id': sid,
+            'name_common': sid != null ? 'Especie #$sid' : 'Sin clasificar',
+            'name_scientific': 'Pendiente de validación',
+            'image_url': null,
+          };
+    }
+
+    return detections;
+  }
+
+  Future<List<Map<String, dynamic>>> getDetectionActivity(
+    DateTime start,
+    DateTime end,
+  ) async {
+    if (start.isAfter(end)) {
+      throw ArgumentError.value(start, 'start', 'Debe ser anterior al fin.');
+    }
+
+    const pageSize = 500;
+    final startUtc = start.toUtc().toIso8601String();
+    final endUtc = end.toUtc().toIso8601String();
+    final detections = <Map<String, dynamic>>[];
+
+    for (var offset = 0; ; offset += pageSize) {
+      final response = await _client
+          .from('detections')
+          .select('id, created_at')
+          .gte('created_at', startUtc)
+          .lte('created_at', endUtc)
+          .order('created_at', ascending: true)
+          .order('id', ascending: true)
+          .range(offset, offset + pageSize - 1);
+      final page = List<Map<String, dynamic>>.from(response);
+      detections.addAll(page);
+      if (page.length < pageSize) return detections;
     }
   }
 
@@ -482,11 +544,52 @@ class AdminService {
           )
           .order('name_common', ascending: true);
 
-      return List<Map<String, dynamic>>.from(response);
+      final species = List<Map<String, dynamic>>.from(response);
+      final speciesIds = species
+          .map((item) => item['id'])
+          .whereType<num>()
+          .map((id) => id.toInt())
+          .toSet()
+          .toList();
+      final sightingCounts = await _getSpeciesSightingCounts(speciesIds);
+
+      for (final item in species) {
+        final id = (item['id'] as num?)?.toInt();
+        item['sightings_count'] = id == null ? 0 : sightingCounts[id] ?? 0;
+      }
+
+      return species;
     } catch (e) {
       debugPrint('[AdminService] Error en getSpeciesList: $e');
-      return [];
+      rethrow;
     }
+  }
+
+  Future<Map<int, int>> _getSpeciesSightingCounts(List<int> speciesIds) async {
+    if (speciesIds.isEmpty) return {};
+
+    const pageSize = 500;
+    final counts = <int, int>{};
+    for (var offset = 0; ; offset += pageSize) {
+      final response = await _client
+          .from('detections')
+          .select('species_id')
+          .inFilter('species_id', speciesIds)
+          .order('id', ascending: true)
+          .range(offset, offset + pageSize - 1);
+      final page = List<Map<String, dynamic>>.from(response);
+
+      for (final detection in page) {
+        final speciesId = (detection['species_id'] as num?)?.toInt();
+        if (speciesId != null) {
+          counts.update(speciesId, (count) => count + 1, ifAbsent: () => 1);
+        }
+      }
+
+      if (page.length < pageSize) break;
+    }
+
+    return counts;
   }
 
   Future<void> createSpecies(Map<String, dynamic> data) async {

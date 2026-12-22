@@ -32,6 +32,11 @@ void main() {
       expect(region.contains(const LatLng(0.5, 0.5)), isTrue);
       expect(region.contains(const LatLng(2, 2)), isFalse);
       expect(region.contains(const LatLng(5, 5)), isFalse);
+      expect(
+        findChileRegionContaining(const LatLng(0.5, 0.5), [region]),
+        same(region),
+      );
+      expect(findChileRegionContaining(const LatLng(2, 2), [region]), isNull);
     });
 
     test('loads the Chile boundary asset and identifies Santiago', () async {
