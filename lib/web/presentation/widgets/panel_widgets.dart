@@ -241,19 +241,23 @@ class PanelBarList extends StatelessWidget {
       0,
       (current, entry) => entry.value > current ? entry.value : current,
     );
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (final entry in entries)
-          _PanelMeter(
-            label: entry.label,
-            figure: '${entry.value}',
-            ratio: maximum == 0 ? 0 : entry.value / maximum,
-            tooltip: '${entry.label}: ${entry.value} $unit',
-            showTrack: false,
-            onTap: entry.onTap,
-          ),
-      ],
+    // Si la letra es más grande y no caben todas, se desplazan.
+    return SingleChildScrollView(
+      primary: false,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final entry in entries)
+            _PanelMeter(
+              label: entry.label,
+              figure: '${entry.value}',
+              ratio: maximum == 0 ? 0 : entry.value / maximum,
+              tooltip: '${entry.label}: ${entry.value} $unit',
+              showTrack: false,
+              onTap: entry.onTap,
+            ),
+        ],
+      ),
     );
   }
 }
@@ -266,21 +270,25 @@ class PanelMeterList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (final entry in entries)
-          _PanelMeter(
-            label: entry.label,
-            figure: '${entry.value} de ${entry.total}',
-            ratio: entry.total == 0 ? 0 : entry.value / entry.total,
-            tooltip: entry.total == 0
-                ? entry.label
-                : '${entry.label}: '
-                      '${(entry.value * 100 / entry.total).toStringAsFixed(0)}%',
-            showTrack: true,
-          ),
-      ],
+    // Si la letra es más grande y no caben todas, se desplazan.
+    return SingleChildScrollView(
+      primary: false,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final entry in entries)
+            _PanelMeter(
+              label: entry.label,
+              figure: '${entry.value} de ${entry.total}',
+              ratio: entry.total == 0 ? 0 : entry.value / entry.total,
+              tooltip: entry.total == 0
+                  ? entry.label
+                  : '${entry.label}: '
+                        '${(entry.value * 100 / entry.total).toStringAsFixed(0)}%',
+              showTrack: true,
+            ),
+        ],
+      ),
     );
   }
 }

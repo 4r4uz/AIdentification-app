@@ -247,7 +247,7 @@ class _SpeciesTabState extends State<_SpeciesTab> {
       0,
       (sum, item) => sum + _sightings(item),
     );
-    const chartHeight = 326.0;
+    const chartHeight = 344.0;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

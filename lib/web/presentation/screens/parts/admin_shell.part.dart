@@ -38,12 +38,6 @@ class _Sidebar extends StatelessWidget {
               onTap: () => onSelectTab(AdminTab.map),
             ),
             _SidebarNavItem(
-              icon: Icons.biotech_outlined,
-              label: 'Análisis IA',
-              isSelected: selectedTab == AdminTab.animalAnalysis,
-              onTap: () => onSelectTab(AdminTab.animalAnalysis),
-            ),
-            _SidebarNavItem(
               icon: Icons.pets_outlined,
               label: 'Especies',
               isSelected: selectedTab == AdminTab.species,
@@ -210,7 +204,6 @@ class _DesktopNavigation extends StatelessWidget {
     (Icons.dashboard_outlined, 'Resumen', AdminTab.dashboard),
     (Icons.travel_explore_outlined, 'Avistamientos', AdminTab.detections),
     (Icons.map_outlined, 'Mapa', AdminTab.map),
-    (Icons.biotech_outlined, 'Análisis IA', AdminTab.animalAnalysis),
     (Icons.pets_outlined, 'Especies', AdminTab.species),
     (Icons.military_tech_outlined, 'Gamificación', AdminTab.gamification),
     (Icons.people_outline, 'Usuarios', AdminTab.users),

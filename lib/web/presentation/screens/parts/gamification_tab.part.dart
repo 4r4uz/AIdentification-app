@@ -497,7 +497,7 @@ class _GamificationTabState extends State<_GamificationTab> {
         final byCount = b.value.compareTo(a.value);
         return byCount != 0 ? byCount : a.key.compareTo(b.key);
       });
-    const chartHeight = 326.0;
+    const chartHeight = 344.0;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

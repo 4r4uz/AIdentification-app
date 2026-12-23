@@ -459,7 +459,7 @@ class _UsersTabState extends State<_UsersTab> {
               false,
         )
         .length;
-    const chartHeight = 236.0;
+    const chartHeight = 252.0;
 
     void toggleStatus(_UserStatusFilter value) => _updateFilters(
       () => _statusFilter = _statusFilter == value

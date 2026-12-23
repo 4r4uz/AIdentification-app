@@ -80,4 +80,24 @@ void main() {
     expect(find.text('Sin datos todavía.'), findsNWidgets(2));
     expect(find.text('0 de 0'), findsOneWidget);
   });
+
+  testWidgets('Las barras no se desbordan de una tarjeta baja', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: PanelCard(
+            title: 'Preguntas por categoría',
+            height: 160,
+            child: PanelBarList(
+              unit: 'preguntas',
+              entries: [
+                for (var i = 1; i <= 8; i++) PanelBarEntry('Categoría $i', i),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+  });
 }
