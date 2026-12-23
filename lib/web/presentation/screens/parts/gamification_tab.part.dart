@@ -1042,7 +1042,18 @@ class _AchievementEditorDialog extends StatefulWidget {
       _AchievementEditorDialogState();
 }
 
+/// Requisitos que sabe calcular la función get_my_achievements de Supabase.
+const _achievementRequirements = {
+  'detections': 'Avistamientos guardados',
+  'species': 'Especies distintas',
+  'trivia_correct': 'Aciertos en trivia',
+  'xp': 'XP reunido',
+};
+
 class _AchievementEditorDialogState extends State<_AchievementEditorDialog> {
+  late final TextEditingController _valueController;
+  String? _requirementType;
+  String? _valueError;
   late final TextEditingController _nameController;
   late final TextEditingController _descriptionController;
   String? _nameError;
@@ -1056,12 +1067,20 @@ class _AchievementEditorDialogState extends State<_AchievementEditorDialog> {
     _descriptionController = TextEditingController(
       text: widget.achievement?['description']?.toString() ?? '',
     );
+    _valueController = TextEditingController(
+      text: widget.achievement?['requirement_value']?.toString() ?? '',
+    );
+    final type = widget.achievement == null
+        ? 'detections'
+        : widget.achievement?['requirement_type']?.toString();
+    _requirementType = _achievementRequirements.containsKey(type) ? type : null;
   }
 
   @override
   void dispose() {
     _nameController.dispose();
     _descriptionController.dispose();
+    _valueController.dispose();
     super.dispose();
   }
 
@@ -1096,6 +1115,31 @@ class _AchievementEditorDialogState extends State<_AchievementEditorDialog> {
               maxLines: 5,
               decoration: const InputDecoration(labelText: 'Descripción'),
             ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              initialValue: _requirementType,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Se obtiene por'),
+              items: [
+                for (final MapEntry(:key, :value)
+                    in _achievementRequirements.entries)
+                  DropdownMenuItem(value: key, child: Text(value)),
+              ],
+              onChanged: (value) => setState(() => _requirementType = value),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _valueController,
+              keyboardType: TextInputType.number,
+              onChanged: (_) {
+                if (_valueError != null) setState(() => _valueError = null);
+              },
+              decoration: InputDecoration(
+                labelText: 'Meta',
+                hintText: 'Por ejemplo, 10',
+                errorText: _valueError,
+              ),
+            ),
           ],
         ),
       ),
@@ -1111,9 +1155,19 @@ class _AchievementEditorDialogState extends State<_AchievementEditorDialog> {
               setState(() => _nameError = 'Escribe un nombre para el logro.');
               return;
             }
+            final value = int.tryParse(_valueController.text.trim());
+            if (_requirementType == null || value == null || value <= 0) {
+              setState(
+                () => _valueError =
+                    'Elige cómo se obtiene y una meta mayor que 0.',
+              );
+              return;
+            }
             Navigator.pop(context, {
               'name': name,
               'description': _descriptionController.text.trim(),
+              'requirement_type': _requirementType,
+              'requirement_value': value,
             });
           },
           child: const Text('Guardar'),

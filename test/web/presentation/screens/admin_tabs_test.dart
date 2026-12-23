@@ -38,7 +38,13 @@ void main() {
         'total_count': 0,
       },
       'achievements' => [
-        {'id': 1, 'name': 'Primer avistamiento', 'description': 'Prueba'},
+        {
+          'id': 1,
+          'name': 'Primer avistamiento',
+          'description': 'Prueba',
+          'requirement_type': 'species',
+          'requirement_value': 3,
+        },
       ],
       'trivias' => [
         {
@@ -138,7 +144,7 @@ void main() {
     await settle(tester);
   }
 
-  testWidgets('Crea un logro y exige el nombre', (tester) async {
+  testWidgets('Crea un logro y exige nombre y meta', (tester) async {
     await openAchievements(tester);
     await tester.tap(find.text('Nuevo logro'));
     await settle(tester);
@@ -148,10 +154,22 @@ void main() {
     expect(writes, isEmpty);
 
     await tester.enterText(find.widgetWithText(TextField, 'Nombre'), 'Puma');
+    await tester.enterText(find.widgetWithText(TextField, 'Meta'), '0');
+    await tester.tap(find.text('Guardar'));
+    await settle(tester);
+    expect(find.textContaining('una meta mayor que 0'), findsOneWidget);
+    expect(writes, isEmpty);
+
+    await tester.enterText(find.widgetWithText(TextField, 'Meta'), '10');
     await tester.tap(find.text('Guardar'));
     await settle(tester);
     expect(writes.single.method, 'POST');
-    expect(jsonDecode(writes.single.body), {'name': 'Puma', 'description': ''});
+    expect(jsonDecode(writes.single.body), {
+      'name': 'Puma',
+      'description': '',
+      'requirement_type': 'detections',
+      'requirement_value': 10,
+    });
     expect(find.text('Logro creado correctamente.'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     await settle(tester);
@@ -165,6 +183,12 @@ void main() {
     await settle(tester);
     expect(writes.single.method, 'PATCH');
     expect(writes.single.url.queryParameters['id'], 'eq.1');
+    expect(jsonDecode(writes.single.body), {
+      'name': 'Puma',
+      'description': 'Prueba',
+      'requirement_type': 'species',
+      'requirement_value': 3,
+    });
     expect(find.text('Logro actualizado correctamente.'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     await settle(tester);
