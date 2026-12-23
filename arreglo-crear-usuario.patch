@@ -1,0 +1,128 @@
+diff --git a/lib/web/presentation/screens/admin_dashboard_screen.dart b/lib/web/presentation/screens/admin_dashboard_screen.dart
+index 2021e59..e06ad71 100644
+--- a/lib/web/presentation/screens/admin_dashboard_screen.dart
++++ b/lib/web/presentation/screens/admin_dashboard_screen.dart
+@@ -20,6 +20,7 @@ import '../widgets/profile_avatar.dart';
+ import 'animal_analysis_screen.dart';
+ import 'admin_map_screen.dart';
+ import 'admin_login_screen.dart';
++import 'admin_password_recovery.dart' show validateAdminNewPassword;
+ import '../../data/exporters/csv_exporter.dart';
+ import '../../core/theme/theme_controller.dart';
+ import '../../providers/admin_dashboard_provider.dart';
+diff --git a/lib/web/presentation/screens/parts/users_tab.part.dart b/lib/web/presentation/screens/parts/users_tab.part.dart
+index 0c2a851..700d5ca 100644
+--- a/lib/web/presentation/screens/parts/users_tab.part.dart
++++ b/lib/web/presentation/screens/parts/users_tab.part.dart
+@@ -57,7 +57,9 @@ class _UsersTabState extends State<_UsersTab> {
+         managedUser = await widget.adminService.getManagedUser(userId);
+       } catch (error) {
+         if (!mounted) return;
+-        _showMessage('No se pudieron cargar los datos de la cuenta: $error');
++        _showMessage(
++          'No se pudieron cargar los datos de la cuenta. ${_accountError(error)}',
++        );
+         return;
+       }
+     }
+@@ -101,8 +103,8 @@ class _UsersTabState extends State<_UsersTab> {
+       if (!mounted) return;
+       _showMessage(
+         userId == null
+-            ? 'No se pudo crear la cuenta: $error'
+-            : 'No se pudieron guardar los cambios: $error',
++            ? 'No se pudo crear la cuenta. ${_accountError(error)}'
++            : 'No se pudieron guardar los cambios. ${_accountError(error)}',
+       );
+     }
+   }
+@@ -169,7 +171,9 @@ class _UsersTabState extends State<_UsersTab> {
+       _refresh();
+     } catch (error) {
+       if (!mounted) return;
+-      _showMessage('No se pudo cambiar el estado de la cuenta: $error');
++      _showMessage(
++        'No se pudo cambiar el estado de la cuenta. ${_accountError(error)}',
++      );
+     } finally {
+       _finishUserAction(userId);
+     }
+@@ -226,7 +230,7 @@ class _UsersTabState extends State<_UsersTab> {
+       _refresh();
+     } catch (error) {
+       if (!mounted) return;
+-      _showMessage('No se pudo eliminar la cuenta: $error');
++      _showMessage('No se pudo eliminar la cuenta. ${_accountError(error)}');
+     } finally {
+       _finishUserAction(userId);
+     }
+@@ -266,7 +270,9 @@ class _UsersTabState extends State<_UsersTab> {
+       }
+     } catch (error) {
+       if (mounted) {
+-        _showMessage('No se pudieron cargar los detalles de la cuenta: $error');
++        _showMessage(
++          'No se pudieron cargar los detalles de la cuenta. ${_accountError(error)}',
++        );
+       }
+     } finally {
+       _finishUserAction(userId);
+@@ -284,6 +290,30 @@ class _UsersTabState extends State<_UsersTab> {
+     setState(() => _busyUserIds.remove(userId));
+   }
+ 
++  /// Las funciones de Supabase envían el motivo dentro de `details`.
++  String _accountError(Object error) {
++    if (error is FunctionException && error.status == 0) {
++      return 'Revisa tu conexión e inténtalo de nuevo.';
++    }
++    final details = error is FunctionException ? error.details : null;
++    final reason = details is Map && details['error'] != null
++        ? details['error'].toString()
++        : error.toString().replaceFirst('Exception: ', '');
++    final text = reason.toLowerCase();
++    if (text.contains('password should')) {
++      return 'La contraseña debe tener al menos 8 caracteres, con una letra '
++          'y un número.';
++    }
++    if (text.contains('already been registered')) {
++      return 'Ya existe una cuenta con ese correo.';
++    }
++    if (text.contains('duplicate key')) {
++      return 'Ya existe una cuenta con esos datos.';
++    }
++    if (text.contains('validate email')) return 'El correo no es válido.';
++    return reason;
++  }
++
+   void _showMessage(String message, {bool isError = true}) {
+     ScaffoldMessenger.of(context)
+       ..hideCurrentSnackBar()
+@@ -1118,7 +1148,7 @@ class _UserFormDialogState extends State<_UserFormDialog> {
+                         ? 'Contraseña temporal'
+                         : 'Nueva contraseña (opcional)',
+                     helperText: widget.isCreating
+-                        ? 'Mínimo 6 caracteres.'
++                        ? 'Mínimo 8 caracteres, con una letra y un número.'
+                         : 'Déjala vacía para conservar la contraseña actual.',
+                     prefixIcon: const Icon(Icons.lock_outline_rounded),
+                     suffixIcon: IconButton(
+@@ -1135,14 +1165,11 @@ class _UserFormDialogState extends State<_UserFormDialog> {
+                     ),
+                   ),
+                   validator: (value) {
+-                    final password = value ?? '';
+-                    if (widget.isCreating && password.length < 6) {
+-                      return 'La contraseña debe tener al menos 6 caracteres.';
+-                    }
+-                    if (password.isNotEmpty && password.length < 6) {
+-                      return 'La contraseña debe tener al menos 6 caracteres.';
++                    // Al editar, vacía significa conservar la actual.
++                    if (!widget.isCreating && (value ?? '').isEmpty) {
++                      return null;
+                     }
+-                    return null;
++                    return validateAdminNewPassword(value);
+                   },
+                   onFieldSubmitted: (_) => _submit(),
+                 ),

@@ -13,7 +13,6 @@ class SightingMapRecord {
     this.imageUrl,
     this.recordedAt,
   });
-
   final String id;
   final LatLng location;
   final int? speciesId;
@@ -29,12 +28,10 @@ class SightingMapCluster {
     required this.cellSizeKm,
     required this.speciesGroups,
   });
-
   final LatLng location;
   final int count;
   final double cellSizeKm;
   final List<SightingSpeciesGroup> speciesGroups;
-
   SightingSpeciesGroup get representativeSpecies => speciesGroups.first;
   String? get speciesName => representativeSpecies.speciesName;
   String? get imageUrl => representativeSpecies.imageUrl;
@@ -47,11 +44,34 @@ class SightingSpeciesGroup {
     required this.imageUrl,
     required this.count,
   });
-
   final int? speciesId;
   final String? speciesName;
   final String? imageUrl;
   final int count;
+}
+
+class _SpeciesAccumulator {
+  _SpeciesAccumulator(this.representative);
+  SightingMapRecord representative;
+  int count = 0;
+  int _quality(SightingMapRecord s) => (s.imageUrl?.trim().isNotEmpty ?? false)
+      ? 2
+      : (s.speciesName?.trim().isNotEmpty ?? false)
+      ? 1
+      : 0;
+  void add(SightingMapRecord s) {
+    count++;
+    if (_quality(s) > _quality(representative)) representative = s;
+  }
+}
+
+class _CellAccumulator {
+  int count = 0;
+  final groups = <int?, _SpeciesAccumulator>{};
+  void add(SightingMapRecord s) {
+    count++;
+    groups.putIfAbsent(s.speciesId, () => _SpeciesAccumulator(s)).add(s);
+  }
 }
 
 class SightingClusterer {
@@ -77,90 +97,67 @@ class SightingClusterer {
         'Must be a finite positive number.',
       );
     }
-
-    final latitudeCellSize = cellSizeKm / _earthKmPerLatitudeDegree;
-    final cells =
-        <
-          ({int latitude, int longitude}),
-          Map<int?, List<SightingMapRecord>>
-        >{};
-
-    for (final sighting in sightings) {
-      final latitude = sighting.location.latitude;
-      final longitude = sighting.location.longitude;
-      if (!latitude.isFinite ||
-          !longitude.isFinite ||
-          latitude < -90 ||
-          latitude > 90 ||
-          longitude < -180 ||
-          longitude > 180) {
+    final latSize = cellSizeKm / _earthKmPerLatitudeDegree;
+    final cells = <({int latitude, int longitude}), _CellAccumulator>{};
+    // Longitude scale is constant within each latitude row.
+    final rowSizes = <int, double>{};
+    for (final s in sightings) {
+      final lat = s.location.latitude, lng = s.location.longitude;
+      if (!lat.isFinite ||
+          !lng.isFinite ||
+          lat < -90 ||
+          lat > 90 ||
+          lng < -180 ||
+          lng > 180) {
         continue;
       }
-
-      final latitudeCell = ((latitude + 90) / latitudeCellSize).floor();
-      final cellCenterLatitude =
-          -90 + (latitudeCell + 0.5) * latitudeCellSize;
-      final longitudeScale = math.cos(cellCenterLatitude * math.pi / 180);
-      if (longitudeScale <= 0) continue;
-
-      final longitudeCellSize = latitudeCellSize / longitudeScale;
-      final longitudeCell =
-          ((longitude + 180) / longitudeCellSize).floor();
-      final cell = (latitude: latitudeCell, longitude: longitudeCell);
-      cells
-          .putIfAbsent(cell, () => <int?, List<SightingMapRecord>>{})
-          .putIfAbsent(sighting.speciesId, () => <SightingMapRecord>[])
-          .add(sighting);
-    }
-
-    final clusters = <SightingMapCluster>[];
-    final cellEntries = cells.entries.toList()
-      ..sort((a, b) {
-        final latitudeOrder = a.key.latitude.compareTo(b.key.latitude);
-        return latitudeOrder != 0
-            ? latitudeOrder
-            : a.key.longitude.compareTo(b.key.longitude);
+      final row = ((lat + 90) / latSize).floor();
+      final centerLat = -90 + (row + 0.5) * latSize;
+      final lngSize = rowSizes.putIfAbsent(row, () {
+        final scale = math.cos(centerLat * math.pi / 180);
+        return scale > 0 ? latSize / scale : 0;
       });
-    for (final entry in cellEntries) {
-      final speciesGroups = entry.value.entries.toList()
-        ..sort((a, b) => (a.key ?? -1).compareTo(b.key ?? -1));
-      final latitude = -90 + (entry.key.latitude + 0.5) * latitudeCellSize;
-      final longitudeScale = math.cos(latitude * math.pi / 180);
-      final longitudeCellSize = latitudeCellSize / longitudeScale;
-      final longitude = -180 + (entry.key.longitude + 0.5) * longitudeCellSize;
-
-      final groups = speciesGroups.map((group) {
-        final representative = group.value.firstWhere(
-          (sighting) => sighting.imageUrl?.trim().isNotEmpty ?? false,
-          orElse: () => group.value.firstWhere(
-            (sighting) => sighting.speciesName?.trim().isNotEmpty ?? false,
-            orElse: () => group.value.first,
-          ),
-        );
-        return SightingSpeciesGroup(
-          speciesId: group.key,
-          speciesName: representative.speciesName,
-          imageUrl: representative.imageUrl,
-          count: group.value.length,
-        );
-      }).toList()
-        ..sort((a, b) {
-          final countOrder = b.count.compareTo(a.count);
-          return countOrder != 0
-              ? countOrder
-              : (a.speciesId ?? -1).compareTo(b.speciesId ?? -1);
-        });
-
-      clusters.add(
-        SightingMapCluster(
-          location: LatLng(latitude, longitude),
-          count: groups.fold(0, (total, group) => total + group.count),
-          cellSizeKm: cellSizeKm,
-          speciesGroups: groups,
-        ),
-      );
+      if (lngSize <= 0) continue;
+      final column = ((lng + 180) / lngSize).floor();
+      cells
+          .putIfAbsent((
+            latitude: row,
+            longitude: column,
+          ), () => _CellAccumulator())
+          .add(s);
     }
-
-    return clusters;
+    final entries = cells.entries.toList()
+      ..sort((a, b) {
+        final order = a.key.latitude.compareTo(b.key.latitude);
+        return order != 0 ? order : a.key.longitude.compareTo(b.key.longitude);
+      });
+    return entries.map((entry) {
+      final lat = -90 + (entry.key.latitude + 0.5) * latSize;
+      final lng =
+          -180 + (entry.key.longitude + 0.5) * rowSizes[entry.key.latitude]!;
+      final groups =
+          entry.value.groups.entries
+              .map(
+                (g) => SightingSpeciesGroup(
+                  speciesId: g.key,
+                  speciesName: g.value.representative.speciesName,
+                  imageUrl: g.value.representative.imageUrl,
+                  count: g.value.count,
+                ),
+              )
+              .toList()
+            ..sort((a, b) {
+              final order = b.count.compareTo(a.count);
+              return order != 0
+                  ? order
+                  : (a.speciesId ?? -1).compareTo(b.speciesId ?? -1);
+            });
+      return SightingMapCluster(
+        location: LatLng(lat, lng),
+        count: entry.value.count,
+        cellSizeKm: cellSizeKm,
+        speciesGroups: groups,
+      );
+    }).toList();
   }
 }

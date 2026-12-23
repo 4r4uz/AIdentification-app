@@ -1,0 +1,25 @@
+diff --git a/lib/web/presentation/screens/parts/admin_shell.part.dart b/lib/web/presentation/screens/parts/admin_shell.part.dart
+index 427b7de..c7f6bfb 100644
+--- a/lib/web/presentation/screens/parts/admin_shell.part.dart
++++ b/lib/web/presentation/screens/parts/admin_shell.part.dart
+@@ -37,12 +37,6 @@ class _Sidebar extends StatelessWidget {
+               isSelected: selectedTab == AdminTab.map,
+               onTap: () => onSelectTab(AdminTab.map),
+             ),
+-            _SidebarNavItem(
+-              icon: Icons.biotech_outlined,
+-              label: 'Análisis IA',
+-              isSelected: selectedTab == AdminTab.animalAnalysis,
+-              onTap: () => onSelectTab(AdminTab.animalAnalysis),
+-            ),
+             _SidebarNavItem(
+               icon: Icons.pets_outlined,
+               label: 'Especies',
+@@ -210,7 +204,6 @@ class _DesktopNavigation extends StatelessWidget {
+     (Icons.dashboard_outlined, 'Resumen', AdminTab.dashboard),
+     (Icons.travel_explore_outlined, 'Avistamientos', AdminTab.detections),
+     (Icons.map_outlined, 'Mapa', AdminTab.map),
+-    (Icons.biotech_outlined, 'Análisis IA', AdminTab.animalAnalysis),
+     (Icons.pets_outlined, 'Especies', AdminTab.species),
+     (Icons.military_tech_outlined, 'Gamificación', AdminTab.gamification),
+     (Icons.people_outline, 'Usuarios', AdminTab.users),

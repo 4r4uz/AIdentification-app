@@ -1,6 +1,8 @@
 import 'package:aidentification_app/mobile/widgets/animated_splash_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '/mobile/app/app_keys.dart';
+
 import '/mobile/core/theme/app_theme.dart';
 import '/mobile/core/theme/theme_controller.dart';
 import '/mobile/core/theme/palettes.dart';
@@ -21,6 +23,8 @@ class AnimalPediaApp extends StatelessWidget {
           darkTheme: AppTheme.dark(option),
           themeMode: themeMode,
           themeAnimationDuration: Duration.zero,
+          navigatorKey: appNavigatorKey,
+          scaffoldMessengerKey: appMessengerKey,
           home: const AnimatedSplashScreen(),
         ),
       ),

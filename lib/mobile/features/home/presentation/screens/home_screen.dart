@@ -42,8 +42,10 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+
     _authSubscription = _authService.authStateChanges.listen((state) {
       if (!mounted) return;
+
       if (state.event == AuthChangeEvent.signedOut ||
           _authService.currentUser == null) {
         setState(() {
@@ -59,10 +61,16 @@ class _HomeScreenState extends State<HomeScreen> {
         _loadProfileImage();
       }
     });
+
     ProfileRefreshNotifier.detectionSaved.addListener(_onDetectionSaved);
+    ProfileRefreshNotifier.profilePictureUpdated.addListener(
+      _onProfilePictureUpdated,
+    );
+
     _factsFuture = _speciesService.getAllSpeciesFacts();
     _speciesStatsFuture = _loadSpeciesStats();
     _gameProgressFuture = _loadGameProgress();
+
     _loadProfileImage();
   }
 
@@ -70,6 +78,9 @@ class _HomeScreenState extends State<HomeScreen> {
   void dispose() {
     _authSubscription?.cancel();
     ProfileRefreshNotifier.detectionSaved.removeListener(_onDetectionSaved);
+    ProfileRefreshNotifier.profilePictureUpdated.removeListener(
+      _onProfilePictureUpdated,
+    );
     super.dispose();
   }
 
@@ -88,6 +99,11 @@ class _HomeScreenState extends State<HomeScreen> {
     if (mounted && _authService.currentUser?.id == user.id) {
       setState(() => _imageUrl = imageUrl);
     }
+  }
+
+  void _onProfilePictureUpdated() {
+    if (!mounted || _authService.currentUser == null) return;
+    _loadProfileImage();
   }
 
   Future<void> _refreshHome() async {

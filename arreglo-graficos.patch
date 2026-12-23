@@ -1,0 +1,150 @@
+diff --git a/lib/web/presentation/screens/parts/gamification_tab.part.dart b/lib/web/presentation/screens/parts/gamification_tab.part.dart
+index f4cb056..e571024 100644
+--- a/lib/web/presentation/screens/parts/gamification_tab.part.dart
++++ b/lib/web/presentation/screens/parts/gamification_tab.part.dart
+@@ -497,7 +497,7 @@ class _GamificationTabState extends State<_GamificationTab> {
+         final byCount = b.value.compareTo(a.value);
+         return byCount != 0 ? byCount : a.key.compareTo(b.key);
+       });
+-    const chartHeight = 326.0;
++    const chartHeight = 344.0;
+ 
+     return Column(
+       crossAxisAlignment: CrossAxisAlignment.stretch,
+diff --git a/lib/web/presentation/screens/parts/species_tab.part.dart b/lib/web/presentation/screens/parts/species_tab.part.dart
+index 7b6e33b..b45b164 100644
+--- a/lib/web/presentation/screens/parts/species_tab.part.dart
++++ b/lib/web/presentation/screens/parts/species_tab.part.dart
+@@ -247,7 +247,7 @@ class _SpeciesTabState extends State<_SpeciesTab> {
+       0,
+       (sum, item) => sum + _sightings(item),
+     );
+-    const chartHeight = 326.0;
++    const chartHeight = 344.0;
+ 
+     return Column(
+       crossAxisAlignment: CrossAxisAlignment.stretch,
+diff --git a/lib/web/presentation/screens/parts/users_tab.part.dart b/lib/web/presentation/screens/parts/users_tab.part.dart
+index e36b52f..0c2a851 100644
+--- a/lib/web/presentation/screens/parts/users_tab.part.dart
++++ b/lib/web/presentation/screens/parts/users_tab.part.dart
+@@ -459,7 +459,7 @@ class _UsersTabState extends State<_UsersTab> {
+               false,
+         )
+         .length;
+-    const chartHeight = 236.0;
++    const chartHeight = 252.0;
+ 
+     void toggleStatus(_UserStatusFilter value) => _updateFilters(
+       () => _statusFilter = _statusFilter == value
+diff --git a/lib/web/presentation/widgets/panel_widgets.dart b/lib/web/presentation/widgets/panel_widgets.dart
+index a86c273..eeee093 100644
+--- a/lib/web/presentation/widgets/panel_widgets.dart
++++ b/lib/web/presentation/widgets/panel_widgets.dart
+@@ -241,19 +241,23 @@ class PanelBarList extends StatelessWidget {
+       0,
+       (current, entry) => entry.value > current ? entry.value : current,
+     );
+-    return Column(
+-      mainAxisSize: MainAxisSize.min,
+-      children: [
+-        for (final entry in entries)
+-          _PanelMeter(
+-            label: entry.label,
+-            figure: '${entry.value}',
+-            ratio: maximum == 0 ? 0 : entry.value / maximum,
+-            tooltip: '${entry.label}: ${entry.value} $unit',
+-            showTrack: false,
+-            onTap: entry.onTap,
+-          ),
+-      ],
++    // Si la letra es más grande y no caben todas, se desplazan.
++    return SingleChildScrollView(
++      primary: false,
++      child: Column(
++        mainAxisSize: MainAxisSize.min,
++        children: [
++          for (final entry in entries)
++            _PanelMeter(
++              label: entry.label,
++              figure: '${entry.value}',
++              ratio: maximum == 0 ? 0 : entry.value / maximum,
++              tooltip: '${entry.label}: ${entry.value} $unit',
++              showTrack: false,
++              onTap: entry.onTap,
++            ),
++        ],
++      ),
+     );
+   }
+ }
+@@ -266,21 +270,25 @@ class PanelMeterList extends StatelessWidget {
+ 
+   @override
+   Widget build(BuildContext context) {
+-    return Column(
+-      mainAxisSize: MainAxisSize.min,
+-      children: [
+-        for (final entry in entries)
+-          _PanelMeter(
+-            label: entry.label,
+-            figure: '${entry.value} de ${entry.total}',
+-            ratio: entry.total == 0 ? 0 : entry.value / entry.total,
+-            tooltip: entry.total == 0
+-                ? entry.label
+-                : '${entry.label}: '
+-                      '${(entry.value * 100 / entry.total).toStringAsFixed(0)}%',
+-            showTrack: true,
+-          ),
+-      ],
++    // Si la letra es más grande y no caben todas, se desplazan.
++    return SingleChildScrollView(
++      primary: false,
++      child: Column(
++        mainAxisSize: MainAxisSize.min,
++        children: [
++          for (final entry in entries)
++            _PanelMeter(
++              label: entry.label,
++              figure: '${entry.value} de ${entry.total}',
++              ratio: entry.total == 0 ? 0 : entry.value / entry.total,
++              tooltip: entry.total == 0
++                  ? entry.label
++                  : '${entry.label}: '
++                        '${(entry.value * 100 / entry.total).toStringAsFixed(0)}%',
++              showTrack: true,
++            ),
++        ],
++      ),
+     );
+   }
+ }
+diff --git a/test/web/presentation/widgets/panel_widgets_test.dart b/test/web/presentation/widgets/panel_widgets_test.dart
+index 3e8e297..c049e35 100644
+--- a/test/web/presentation/widgets/panel_widgets_test.dart
++++ b/test/web/presentation/widgets/panel_widgets_test.dart
+@@ -80,4 +80,24 @@ void main() {
+     expect(find.text('Sin datos todavía.'), findsNWidgets(2));
+     expect(find.text('0 de 0'), findsOneWidget);
+   });
++
++  testWidgets('Las barras no se desbordan de una tarjeta baja', (tester) async {
++    await tester.pumpWidget(
++      MaterialApp(
++        home: Scaffold(
++          body: PanelCard(
++            title: 'Preguntas por categoría',
++            height: 160,
++            child: PanelBarList(
++              unit: 'preguntas',
++              entries: [
++                for (var i = 1; i <= 8; i++) PanelBarEntry('Categoría $i', i),
++              ],
++            ),
++          ),
++        ),
++      ),
++    );
++    expect(tester.takeException(), isNull);
++  });
+ }

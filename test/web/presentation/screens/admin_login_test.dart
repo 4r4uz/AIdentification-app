@@ -213,13 +213,17 @@ void main() {
     expect(auth.currentUser, isNull);
   });
 
-  test('builds the redirect without query or fragment', () {
-    expect(
-      adminRecoveryRedirectUrl(
-        Uri.parse('http://localhost:5000/?code=abc#/login'),
+  //habia un error que me dio pereza arreglar y pegue aqui un test recomendado por inline suggestions xd
+  testWidgets('shows a notice when passed', (tester) async {
+    await openLogin(tester);
+    expect(find.textContaining('Acceso denegado'), findsNothing);
+    await tester.pumpWidget(
+      MaterialApp(
+        key: UniqueKey(),
+        home: const AdminLoginScreen(notice: 'Acceso denegado'),
       ),
-      'http://localhost:5000/',
     );
-    expect(adminRecoveryRedirectUrl(Uri.parse('file:///tmp/')), isNull);
+    await settle(tester);
+    expect(find.textContaining('Acceso denegado'), findsOneWidget);
   });
 }

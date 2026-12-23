@@ -282,7 +282,7 @@ class _TriviaScreenState extends State<TriviaScreen> {
         _pointsAwardedByQuestion[_currentIndex] = result.pointsAwarded;
         _nextReviewAtByQuestion[_currentIndex] = result.nextReviewAt;
         if (result.isCorrect) _correctAnswers++;
-        _score += result.pointsAwarded;
+        _score += result.isCorrect ? 5 : 0;
       });
       unawaited(_refreshTriviaProgress(refreshChallenge: _isDailyChallenge));
     } catch (error) {
@@ -456,27 +456,27 @@ class _TriviaScreenState extends State<TriviaScreen> {
               ),
         body: SafeArea(
           child: _isLoading
-            ? const LoadingIndicator(message: 'Cargando preguntas...')
-            : _loadError != null
-            ? EmptyStateWidget(
-                icon: Icons.cloud_off_outlined,
-                title: 'No se pudieron cargar las preguntas',
-                message: _loadError,
-                buttonText: 'Reintentar',
-                onButtonPressed: _loadTrivias,
-              )
-            : _allTrivias.isEmpty
-            ? const EmptyStateWidget(
-                icon: Icons.quiz_outlined,
-                title: 'No hay trivias disponibles',
-              )
-            : _isInGame
-            ? _buildGame(context)
-            : _isShowingResults
-            ? (_isReviewingResults
-                  ? _buildResultsReview(context)
-                  : _buildResultsSummary(context))
-            : _buildConfiguration(context),
+              ? const LoadingIndicator(message: 'Cargando preguntas...')
+              : _loadError != null
+              ? EmptyStateWidget(
+                  icon: Icons.cloud_off_outlined,
+                  title: 'No se pudieron cargar las preguntas',
+                  message: _loadError,
+                  buttonText: 'Reintentar',
+                  onButtonPressed: _loadTrivias,
+                )
+              : _allTrivias.isEmpty
+              ? const EmptyStateWidget(
+                  icon: Icons.quiz_outlined,
+                  title: 'No hay trivias disponibles',
+                )
+              : _isInGame
+              ? _buildGame(context)
+              : _isShowingResults
+              ? (_isReviewingResults
+                    ? _buildResultsReview(context)
+                    : _buildResultsSummary(context))
+              : _buildConfiguration(context),
         ),
       ),
     );
