@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -7,6 +8,10 @@ import '../../core/theme/colors.dart';
 import 'admin_login_screen.dart';
 
 const Duration adminAuthTimeout = Duration(seconds: 20);
+
+const int adminRecoveryCodeLength = 6;
+
+const int adminRecoveryResendSeconds = 120;
 
 final RegExp _emailRegExp = RegExp(
   r'^[A-Za-z0-9._%+\-]+@(?:[A-Za-z0-9\-]+\.)+[A-Za-z]{2,}$',
@@ -21,7 +26,6 @@ String? validateAdminEmail(String? value) {
   return null;
 }
 
-/// Mismas reglas que usa la app móvil para una contraseña nueva.
 String? validateAdminNewPassword(String? value) {
   final password = value ?? '';
   if (password.isEmpty) return 'Ingresa una contraseña';
@@ -34,7 +38,14 @@ String? validateAdminNewPassword(String? value) {
   return null;
 }
 
-/// Traduce un error de Supabase Auth a un mensaje para el administrador.
+String? validateAdminRecoveryCode(String? value) {
+  final code = value?.trim() ?? '';
+  if (code.length != adminRecoveryCodeLength) {
+    return 'Ingresa los $adminRecoveryCodeLength dígitos enviados a tu correo.';
+  }
+  return null;
+}
+
 String adminAuthErrorMessage(Object error, {required String fallback}) {
   if (error is TimeoutException) {
     return 'La solicitud tardó demasiado. Inténtalo nuevamente.';
@@ -52,6 +63,8 @@ String adminAuthErrorMessage(Object error, {required String fallback}) {
       return 'Debes confirmar tu correo antes de iniciar sesión.';
     case 'user_banned':
       return 'Esta cuenta está suspendida. Contacta al administrador.';
+    case 'otp_expired':
+      return 'El código es inválido o venció. Solicita uno nuevo.';
     case 'over_email_send_rate_limit':
     case 'over_request_rate_limit':
       return 'Demasiados intentos. Espera unos minutos e inténtalo de nuevo.';
@@ -66,6 +79,10 @@ String adminAuthErrorMessage(Object error, {required String fallback}) {
   if (message.contains('invalid login credentials')) {
     return 'Correo o contraseña incorrectos.';
   }
+  if (message.contains('token has expired') ||
+      message.contains('otp_expired')) {
+    return 'El código es inválido o venció. Solicita uno nuevo.';
+  }
   if (error.statusCode == '429') {
     return 'Demasiados intentos. Espera unos minutos e inténtalo de nuevo.';
   }
@@ -74,15 +91,6 @@ String adminAuthErrorMessage(Object error, {required String fallback}) {
         'nuevamente.';
   }
   return fallback;
-}
-
-/// Dirección del panel a la que vuelve el enlace del correo.
-///
-/// Si no está autorizada en Supabase, el servicio usa la Site URL del proyecto
-/// y el envío no falla.
-String? adminRecoveryRedirectUrl(Uri base) {
-  if (!base.isScheme('http') && !base.isScheme('https')) return null;
-  return '${base.origin}${base.path}';
 }
 
 InputDecoration adminAuthInputDecoration({
@@ -113,7 +121,6 @@ InputDecoration adminAuthInputDecoration({
   );
 }
 
-/// Fondo y card centrada que comparten las pantallas de acceso.
 class AdminAuthCard extends StatelessWidget {
   final String title;
   final String subtitle;
@@ -128,7 +135,6 @@ class AdminAuthCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Vincula la pantalla al tema para repintarla si cambia el modo.
     Theme.of(context);
     final isNarrow = MediaQuery.sizeOf(context).width < 480;
 
@@ -219,7 +225,6 @@ class AdminAuthCard extends StatelessWidget {
   }
 }
 
-/// Mensaje de error o confirmación, visible para lectores de pantalla.
 class AdminAuthBanner extends StatelessWidget {
   final String message;
   final bool isError;
@@ -270,7 +275,6 @@ class AdminAuthBanner extends StatelessWidget {
   }
 }
 
-/// Botón principal con estado de carga.
 class AdminAuthButton extends StatelessWidget {
   final String label;
   final String loadingLabel;
@@ -322,7 +326,6 @@ class AdminAuthButton extends StatelessWidget {
   }
 }
 
-/// Pide el correo y envía el enlace para restablecer la contraseña.
 class AdminForgotPasswordDialog extends StatefulWidget {
   final String initialEmail;
 
@@ -340,7 +343,6 @@ class _AdminForgotPasswordDialogState extends State<AdminForgotPasswordDialog> {
   );
   bool _isSending = false;
   String? _errorMessage;
-  String? _sentTo;
 
   @override
   void dispose() {
@@ -358,35 +360,32 @@ class _AdminForgotPasswordDialogState extends State<AdminForgotPasswordDialog> {
 
     try {
       await Supabase.instance.client.auth
-          .resetPasswordForEmail(
-            email,
-            redirectTo: adminRecoveryRedirectUrl(Uri.base),
-          )
+          .resetPasswordForEmail(email)
           .timeout(adminAuthTimeout);
-      if (mounted) setState(() => _sentTo = email);
     } catch (error) {
-      debugPrint('[AdminLogin] Error al enviar recuperación: $error');
+      debugPrint('[AdminLogin] Error al enviar el código: $error');
       if (!mounted) return;
-      setState(
-        () => _errorMessage = adminAuthErrorMessage(
+      setState(() {
+        _isSending = false;
+        _errorMessage = adminAuthErrorMessage(
           error,
-          fallback: 'No se pudo enviar el correo. Inténtalo nuevamente.',
-        ),
-      );
-    } finally {
-      if (mounted) setState(() => _isSending = false);
+          fallback: 'No se pudo enviar el código. Inténtalo nuevamente.',
+        );
+      });
+      return;
     }
+
+    if (mounted) Navigator.of(context).pop(email);
   }
 
   @override
   Widget build(BuildContext context) {
-    final sentTo = _sentTo;
     return AlertDialog(
       backgroundColor: AppColors.surface,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       title: Text(
-        sentTo == null ? 'Recuperar contraseña' : 'Revisa tu correo',
+        'Recuperar contraseña',
         style: TextStyle(
           color: AppColors.textPrimary,
           fontSize: 20,
@@ -396,101 +395,291 @@ class _AdminForgotPasswordDialogState extends State<AdminForgotPasswordDialog> {
       content: SizedBox(
         width: 400,
         child: SingleChildScrollView(
-          child: sentTo == null ? _buildForm() : _buildConfirmation(sentTo),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildForm() {
-    return Form(
-      key: _formKey,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            'Te enviaremos un enlace para definir una contraseña nueva.',
-            style: TextStyle(
-              color: AppColors.textSecondary,
-              fontSize: 14,
-              height: 1.45,
+          child: Form(
+            key: _formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Te enviaremos un código de $adminRecoveryCodeLength dígitos '
+                  'para definir una contraseña nueva.',
+                  style: TextStyle(
+                    color: AppColors.textSecondary,
+                    fontSize: 14,
+                    height: 1.45,
+                  ),
+                ),
+                const SizedBox(height: 20),
+                if (_errorMessage != null) ...[
+                  AdminAuthBanner(message: _errorMessage!),
+                  const SizedBox(height: 16),
+                ],
+                TextFormField(
+                  controller: _emailController,
+                  autofocus: true,
+                  enabled: !_isSending,
+                  keyboardType: TextInputType.emailAddress,
+                  autofillHints: const [AutofillHints.email],
+                  autocorrect: false,
+                  inputFormatters: [LengthLimitingTextInputFormatter(254)],
+                  validator: validateAdminEmail,
+                  onFieldSubmitted: (_) => _send(),
+                  style: TextStyle(color: AppColors.textPrimary, fontSize: 15),
+                  decoration: adminAuthInputDecoration(
+                    label: 'Correo electrónico',
+                    icon: Icons.alternate_email_rounded,
+                  ),
+                ),
+                const SizedBox(height: 20),
+                AdminAuthButton(
+                  label: 'Enviar código',
+                  loadingLabel: 'Enviando…',
+                  isLoading: _isSending,
+                  onPressed: _send,
+                ),
+                const SizedBox(height: 8),
+                TextButton(
+                  onPressed: _isSending
+                      ? null
+                      : () => Navigator.of(context).pop(),
+                  child: const Text('Cancelar'),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 20),
-          if (_errorMessage != null) ...[
-            AdminAuthBanner(message: _errorMessage!),
-            const SizedBox(height: 16),
-          ],
-          TextFormField(
-            controller: _emailController,
-            autofocus: true,
-            enabled: !_isSending,
-            keyboardType: TextInputType.emailAddress,
-            autofillHints: const [AutofillHints.email],
-            autocorrect: false,
-            validator: validateAdminEmail,
-            onFieldSubmitted: (_) => _send(),
-            style: TextStyle(color: AppColors.textPrimary, fontSize: 15),
-            decoration: adminAuthInputDecoration(
-              label: 'Correo electrónico',
-              icon: Icons.alternate_email_rounded,
-            ),
-          ),
-          const SizedBox(height: 20),
-          AdminAuthButton(
-            label: 'Enviar enlace',
-            loadingLabel: 'Enviando…',
-            isLoading: _isSending,
-            onPressed: _send,
-          ),
-          const SizedBox(height: 8),
-          TextButton(
-            onPressed: _isSending ? null : () => Navigator.of(context).pop(),
-            child: const Text('Cancelar'),
-          ),
-        ],
+        ),
       ),
-    );
-  }
-
-  Widget _buildConfirmation(String email) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        AdminAuthBanner(
-          isError: false,
-          message:
-              'Si existe una cuenta con $email, recibirás un enlace para '
-              'definir una contraseña nueva.',
-        ),
-        const SizedBox(height: 16),
-        Text(
-          'Ábrelo en este mismo navegador. Si no llega en unos minutos, '
-          'revisa la carpeta de spam.',
-          style: TextStyle(
-            color: AppColors.textSecondary,
-            fontSize: 14,
-            height: 1.45,
-          ),
-        ),
-        const SizedBox(height: 20),
-        AdminAuthButton(
-          label: 'Volver al inicio de sesión',
-          loadingLabel: '',
-          isLoading: false,
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-      ],
     );
   }
 }
 
-/// Define la contraseña nueva al volver desde el enlace del correo.
-///
-/// Al terminar cierra la sesión de recuperación, para que el acceso al panel
-/// siga pasando por la validación de rol del login.
+class AdminRecoveryCodeScreen extends StatefulWidget {
+  final String email;
+
+  const AdminRecoveryCodeScreen({super.key, required this.email});
+
+  @override
+  State<AdminRecoveryCodeScreen> createState() =>
+      _AdminRecoveryCodeScreenState();
+}
+
+class _AdminRecoveryCodeScreenState extends State<AdminRecoveryCodeScreen> {
+  final _formKey = GlobalKey<FormState>();
+  final _codeController = TextEditingController();
+
+  Timer? _cooldownTimer;
+  int _secondsRemaining = adminRecoveryResendSeconds;
+  bool _isVerifying = false;
+  bool _isResending = false;
+  String? _errorMessage;
+  String? _notice;
+
+  @override
+  void initState() {
+    super.initState();
+    _startCooldown();
+  }
+
+  @override
+  void dispose() {
+    _cooldownTimer?.cancel();
+    _codeController.dispose();
+    super.dispose();
+  }
+
+  void _startCooldown() {
+    _cooldownTimer?.cancel();
+    _secondsRemaining = adminRecoveryResendSeconds;
+    _cooldownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      setState(() => _secondsRemaining--);
+      if (_secondsRemaining <= 0) timer.cancel();
+    });
+  }
+
+  String get _formattedCooldown {
+    final minutes = (_secondsRemaining ~/ 60).toString().padLeft(2, '0');
+    final seconds = (_secondsRemaining % 60).toString().padLeft(2, '0');
+    return '$minutes:$seconds';
+  }
+
+  void _clearMessages() {
+    if (_errorMessage != null || _notice != null) {
+      setState(() {
+        _errorMessage = null;
+        _notice = null;
+      });
+    }
+  }
+
+  Future<void> _verify() async {
+    if (_isVerifying || _isResending) return;
+    if (!_formKey.currentState!.validate()) return;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _isVerifying = true;
+      _errorMessage = null;
+      _notice = null;
+    });
+
+    try {
+      final response = await Supabase.instance.client.auth
+          .verifyOTP(
+            type: OtpType.recovery,
+            email: widget.email,
+            token: _codeController.text.trim(),
+          )
+          .timeout(adminAuthTimeout);
+
+      if (response.session == null) {
+        if (!mounted) return;
+        setState(() {
+          _isVerifying = false;
+          _errorMessage = 'El código es inválido o venció. Solicita uno nuevo.';
+        });
+        return;
+      }
+    } catch (error) {
+      debugPrint('[AdminLogin] Error al verificar el código: $error');
+      if (!mounted) return;
+      setState(() {
+        _isVerifying = false;
+        _errorMessage = adminAuthErrorMessage(
+          error,
+          fallback: 'No se pudo verificar el código. Inténtalo nuevamente.',
+        );
+      });
+      return;
+    }
+
+    if (!mounted) return;
+    unawaited(
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute<void>(builder: (_) => const AdminNewPasswordScreen()),
+      ),
+    );
+  }
+
+  Future<void> _resend() async {
+    if (_isVerifying || _isResending || _secondsRemaining > 0) return;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _isResending = true;
+      _errorMessage = null;
+      _notice = null;
+    });
+
+    try {
+      await Supabase.instance.client.auth
+          .resetPasswordForEmail(widget.email)
+          .timeout(adminAuthTimeout);
+      if (!mounted) return;
+      _codeController.clear();
+      setState(() {
+        _notice = 'Enviamos un nuevo código a ${widget.email}.';
+        _startCooldown();
+      });
+    } catch (error) {
+      debugPrint('[AdminLogin] Error al reenviar el código: $error');
+      if (!mounted) return;
+      setState(
+        () => _errorMessage = adminAuthErrorMessage(
+          error,
+          fallback: 'No se pudo reenviar el código. Inténtalo nuevamente.',
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isResending = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final busy = _isVerifying || _isResending;
+    final canResend = !busy && _secondsRemaining == 0;
+
+    return AdminAuthCard(
+      title: 'Ingresa el código',
+      subtitle:
+          'Si existe una cuenta con ${widget.email}, enviamos un código de '
+          '$adminRecoveryCodeLength dígitos. Si no llega en unos minutos, '
+          'revisa la carpeta de spam.',
+      child: Form(
+        key: _formKey,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (_errorMessage != null) ...[
+              AdminAuthBanner(message: _errorMessage!),
+              const SizedBox(height: 16),
+            ],
+            if (_notice != null) ...[
+              AdminAuthBanner(isError: false, message: _notice!),
+              const SizedBox(height: 16),
+            ],
+            TextFormField(
+              controller: _codeController,
+              autofocus: true,
+              enabled: !busy,
+              keyboardType: TextInputType.number,
+              textAlign: TextAlign.center,
+              textInputAction: TextInputAction.done,
+              autofillHints: const [AutofillHints.oneTimeCode],
+              inputFormatters: [
+                FilteringTextInputFormatter.digitsOnly,
+                LengthLimitingTextInputFormatter(adminRecoveryCodeLength),
+              ],
+              validator: validateAdminRecoveryCode,
+              onChanged: (_) => _clearMessages(),
+              onFieldSubmitted: (_) => _verify(),
+              style: TextStyle(
+                color: AppColors.textPrimary,
+                fontSize: 22,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 8,
+              ),
+              decoration: adminAuthInputDecoration(
+                label: 'Código de recuperación',
+                icon: Icons.pin_outlined,
+              ),
+            ),
+            const SizedBox(height: 22),
+            AdminAuthButton(
+              label: 'Verificar código',
+              loadingLabel: 'Verificando…',
+              isLoading: _isVerifying,
+              onPressed: _verify,
+            ),
+            const SizedBox(height: 8),
+            TextButton(
+              onPressed: canResend ? _resend : null,
+              child: _isResending
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : Text(
+                      _secondsRemaining > 0
+                          ? 'Reenviar código en $_formattedCooldown'
+                          : '¿No recibiste el código? Reenviar',
+                    ),
+            ),
+            TextButton(
+              onPressed: busy ? null : () => Navigator.of(context).pop(),
+              child: const Text('Cambiar correo'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class AdminNewPasswordScreen extends StatefulWidget {
   const AdminNewPasswordScreen({super.key});
 
@@ -532,7 +721,7 @@ class _AdminNewPasswordScreenState extends State<AdminNewPasswordScreen> {
         _errorMessage = adminAuthErrorMessage(
           error,
           fallback:
-              'No se pudo cambiar la contraseña. Solicita un enlace nuevo.',
+              'No se pudo cambiar la contraseña. Solicita un código nuevo.',
         );
       });
       return;
@@ -553,10 +742,11 @@ class _AdminNewPasswordScreenState extends State<AdminNewPasswordScreen> {
     }
     if (!mounted) return;
     unawaited(
-      Navigator.of(context).pushReplacement(
+      Navigator.of(context).pushAndRemoveUntil(
         MaterialPageRoute<void>(
           builder: (_) => AdminLoginScreen(notice: notice),
         ),
+        (_) => false,
       ),
     );
   }
@@ -581,6 +771,7 @@ class _AdminNewPasswordScreenState extends State<AdminNewPasswordScreen> {
               obscureText: _obscure,
               autofillHints: const [AutofillHints.newPassword],
               textInputAction: TextInputAction.next,
+              inputFormatters: [LengthLimitingTextInputFormatter(72)],
               validator: validateAdminNewPassword,
               style: TextStyle(color: AppColors.textPrimary, fontSize: 15),
               decoration: adminAuthInputDecoration(
@@ -607,6 +798,7 @@ class _AdminNewPasswordScreenState extends State<AdminNewPasswordScreen> {
               enabled: !_isSaving,
               obscureText: _obscure,
               autofillHints: const [AutofillHints.newPassword],
+              inputFormatters: [LengthLimitingTextInputFormatter(72)],
               validator: (value) => value == _passwordController.text
                   ? null
                   : 'Las contraseñas no coinciden',

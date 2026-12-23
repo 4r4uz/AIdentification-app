@@ -8,7 +8,6 @@ import 'admin_dashboard_screen.dart';
 import 'admin_password_recovery.dart';
 
 class AdminLoginScreen extends StatefulWidget {
-  /// Confirmación que se muestra al abrir la pantalla.
   final String? notice;
 
   const AdminLoginScreen({super.key, this.notice});
@@ -70,10 +69,6 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
     await _restoreAdminSession();
   }
 
-  /// Indica si la sesión actual viene del correo de recuperación.
-  ///
-  /// Supabase procesa el enlace antes de mostrar esta pantalla y repite los
-  /// eventos anteriores a cada suscriptor nuevo.
   Future<bool> _isPasswordRecovery() async {
     var isRecovery = false;
     final subscription = _auth.onAuthStateChange.listen((state) {
@@ -92,7 +87,6 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
     return isRecovery && _auth.currentSession != null;
   }
 
-  /// Supabase limpia estos parámetros solo cuando el enlace funciona.
   bool _hasUnusedAuthLink(Uri uri) => const [
     'code',
     'error',
@@ -112,9 +106,6 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
     }
   }
 
-  /// Abre el panel si la cuenta es de un administrador activo.
-  ///
-  /// En otro caso cierra la sesión y explica el motivo.
   Future<void> _enterIfAdmin(String userId) async {
     final profile = await _loadProfile(userId).timeout(adminAuthTimeout);
     final isActive = profile?['is_active'] != false;
@@ -204,10 +195,15 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
       _errorMessage = null;
       _notice = null;
     });
-    await showDialog<void>(
+    final email = await showDialog<String>(
       context: context,
-      builder: (_) => AdminForgotPasswordDialog(
-        initialEmail: _emailController.text.trim(),
+      builder: (_) =>
+          AdminForgotPasswordDialog(initialEmail: _emailController.text.trim()),
+    );
+    if (email == null || !mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => AdminRecoveryCodeScreen(email: email),
       ),
     );
   }
