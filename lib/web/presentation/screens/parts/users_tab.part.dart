@@ -6,6 +6,54 @@ enum _UserRoleFilter { all, user, admin }
 
 enum _UserSort { name, created }
 
+const int _minPasswordLength = 6;
+
+String? _validatePassword(String password, {required bool required}) {
+  if (password.isEmpty) {
+    return required ? 'Ingresa una contraseña.' : null;
+  }
+  if (password.length < _minPasswordLength) {
+    return 'Debe tener al menos $_minPasswordLength caracteres.';
+  }
+  if (RegExp(r'\s').hasMatch(password)) {
+    return 'No puede contener espacios.';
+  }
+  if (!RegExp(r'[A-Za-z]').hasMatch(password)) {
+    return 'Debe incluir al menos una letra.';
+  }
+  if (!RegExp(r'[0-9]').hasMatch(password)) {
+    return 'Debe incluir al menos un número.';
+  }
+  return null;
+}
+
+String _friendlyError(Object error, String fallback) {
+  final text = error.toString().toLowerCase();
+  bool has(List<String> keys) => keys.any(text.contains);
+
+  if (has(['email_exists', 'already registered', 'already been registered'])) {
+    return 'Ya existe una cuenta con ese correo.';
+  }
+  if (has(['duplicate key', '23505']) && text.contains('username')) {
+    return 'Ese nombre de usuario ya está en uso.';
+  }
+  if (has(['weak_password', 'password should'])) {
+    return 'El servidor rechazó la contraseña por no cumplir sus requisitos.';
+  }
+  if (has([
+    'socketexception',
+    'failed to fetch',
+    'clientexception',
+    'timeout',
+  ])) {
+    return 'Sin conexión con el servidor. Revisa tu red e inténtalo otra vez.';
+  }
+  if (has(['401', '403', 'not authorized', 'jwt'])) {
+    return 'Tu sesión expiró o no tienes permisos para esta acción.';
+  }
+  return fallback;
+}
+
 class _UsersTab extends StatefulWidget {
   final Future<List<Map<String, dynamic>>> usersFuture;
   final AdminService adminService;
@@ -57,54 +105,51 @@ class _UsersTabState extends State<_UsersTab> {
         managedUser = await widget.adminService.getManagedUser(userId);
       } catch (error) {
         if (!mounted) return;
-        _showMessage('No se pudieron cargar los datos de la cuenta: $error');
+        _showMessage(
+          _friendlyError(
+            error,
+            'No se pudieron cargar los datos de la cuenta.',
+          ),
+        );
         return;
       }
     }
     if (!mounted) return;
 
-    final values = await showDialog<_UserFormValues>(
+    final saved = await showDialog<bool>(
       context: context,
+      barrierDismissible: false,
       builder: (context) => _UserFormDialog(
         username: user?['username']?.toString() ?? '',
         email: managedUser?['email']?.toString() ?? '',
         isCreating: user == null,
+        onSubmit: (values) async {
+          if (userId == null) {
+            await widget.adminService.createUser(
+              email: values.email,
+              password: values.password,
+              username: values.username,
+            );
+          } else {
+            await widget.adminService.updateManagedUser(
+              userId: userId,
+              username: values.username,
+              email: values.email,
+              password: values.password,
+            );
+          }
+        },
       ),
     );
-    if (values == null || !mounted) return;
+    if (saved != true || !mounted) return;
 
-    try {
-      if (userId == null) {
-        await widget.adminService.createUser(
-          email: values.email,
-          password: values.password,
-          username: values.username,
-        );
-      } else {
-        await widget.adminService.updateManagedUser(
-          userId: userId,
-          username: values.username,
-          email: values.email,
-          password: values.password,
-        );
-      }
-
-      if (!mounted) return;
-      _showMessage(
-        userId == null
-            ? 'La cuenta se creó correctamente.'
-            : 'Los cambios se guardaron correctamente.',
-        isError: false,
-      );
-      _refresh();
-    } catch (error) {
-      if (!mounted) return;
-      _showMessage(
-        userId == null
-            ? 'No se pudo crear la cuenta: $error'
-            : 'No se pudieron guardar los cambios: $error',
-      );
-    }
+    _showMessage(
+      userId == null
+          ? 'La cuenta se creó correctamente.'
+          : 'Los cambios se guardaron correctamente.',
+      isError: false,
+    );
+    _refresh();
   }
 
   Future<void> _toggleUserStatus(Map<String, dynamic> user) async {
@@ -169,7 +214,9 @@ class _UsersTabState extends State<_UsersTab> {
       _refresh();
     } catch (error) {
       if (!mounted) return;
-      _showMessage('No se pudo cambiar el estado de la cuenta: $error');
+      _showMessage(
+        _friendlyError(error, 'No se pudo cambiar el estado de la cuenta.'),
+      );
     } finally {
       _finishUserAction(userId);
     }
@@ -226,7 +273,12 @@ class _UsersTabState extends State<_UsersTab> {
       _refresh();
     } catch (error) {
       if (!mounted) return;
-      _showMessage('No se pudo eliminar la cuenta: $error');
+      _showMessage(
+        _friendlyError(
+          error,
+          'No se pudo eliminar la cuenta. Puede tener registros relacionados.',
+        ),
+      );
     } finally {
       _finishUserAction(userId);
     }
@@ -266,7 +318,12 @@ class _UsersTabState extends State<_UsersTab> {
       }
     } catch (error) {
       if (mounted) {
-        _showMessage('No se pudieron cargar los detalles de la cuenta: $error');
+        _showMessage(
+          _friendlyError(
+            error,
+            'No se pudieron cargar los detalles de la cuenta.',
+          ),
+        );
       }
     } finally {
       _finishUserAction(userId);
@@ -550,8 +607,18 @@ class _UsersTabState extends State<_UsersTab> {
     List<Map<String, dynamic>> users,
   ) {
     const months = [
-      'Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', //
-      'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic',
+      'Ene',
+      'Feb',
+      'Mar',
+      'Abr',
+      'May',
+      'Jun',
+      'Jul',
+      'Ago',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dic',
     ];
     final counts = <DateTime, int>{};
     for (final user in users) {
@@ -1004,11 +1071,13 @@ class _UserFormDialog extends StatefulWidget {
   final String username;
   final String email;
   final bool isCreating;
+  final Future<void> Function(_UserFormValues values) onSubmit;
 
   const _UserFormDialog({
     required this.username,
     required this.email,
     required this.isCreating,
+    required this.onSubmit,
   });
 
   @override
@@ -1020,7 +1089,10 @@ class _UserFormDialogState extends State<_UserFormDialog> {
   late final TextEditingController _usernameController;
   late final TextEditingController _emailController;
   final TextEditingController _passwordController = TextEditingController();
+  final TextEditingController _confirmController = TextEditingController();
   bool _obscurePassword = true;
+  bool _saving = false;
+  String? _serverError;
 
   @override
   void initState() {
@@ -1034,138 +1106,192 @@ class _UserFormDialogState extends State<_UserFormDialog> {
     _usernameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
+    _confirmController.dispose();
     super.dispose();
   }
 
-  void _submit() {
-    if (!_formKey.currentState!.validate()) return;
-    Navigator.pop(
-      context,
-      _UserFormValues(
-        username: _usernameController.text.trim(),
-        email: _emailController.text.trim(),
-        password: _passwordController.text,
-      ),
-    );
+  Future<void> _submit() async {
+    if (_saving || !_formKey.currentState!.validate()) return;
+    setState(() {
+      _saving = true;
+      _serverError = null;
+    });
+
+    try {
+      await widget.onSubmit(
+        _UserFormValues(
+          username: _usernameController.text.trim(),
+          email: _emailController.text.trim().toLowerCase(),
+          password: _passwordController.text,
+        ),
+      );
+      if (mounted) Navigator.pop(context, true);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _serverError = _friendlyError(
+          error,
+          widget.isCreating
+              ? 'No se pudo crear la cuenta.'
+              : 'No se pudieron guardar los cambios.',
+        );
+      });
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final title = widget.isCreating ? 'Crear cuenta' : 'Editar cuenta';
     final dialogWidth = (MediaQuery.sizeOf(context).width - 48)
         .clamp(0.0, 440.0)
         .toDouble();
-    return AlertDialog(
-      backgroundColor: AppColors.surface,
-      title: Text(
-        title,
-        style: TextStyle(
-          color: AppColors.textPrimary,
-          fontWeight: FontWeight.w700,
+
+    return PopScope(
+      canPop: !_saving,
+      child: AlertDialog(
+        backgroundColor: AppColors.surface,
+        title: Text(
+          widget.isCreating ? 'Crear cuenta' : 'Editar cuenta',
+          style: TextStyle(
+            color: AppColors.textPrimary,
+            fontWeight: FontWeight.w700,
+          ),
         ),
-      ),
-      content: SizedBox(
-        width: dialogWidth,
-        child: Form(
-          key: _formKey,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextFormField(
-                  controller: _usernameController,
-                  autofocus: true,
-                  textInputAction: TextInputAction.next,
-                  decoration: const InputDecoration(
-                    labelText: 'Nombre de usuario',
-                    prefixIcon: Icon(Icons.person_outline_rounded),
+        content: SizedBox(
+          width: dialogWidth,
+          child: Form(
+            key: _formKey,
+            autovalidateMode: AutovalidateMode.onUserInteraction,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextFormField(
+                    controller: _usernameController,
+                    enabled: !_saving,
+                    autofocus: true,
+                    textInputAction: TextInputAction.next,
+                    decoration: const InputDecoration(
+                      labelText: 'Nombre de usuario',
+                      prefixIcon: Icon(Icons.person_outline_rounded),
+                    ),
+                    validator: (value) {
+                      final name = value?.trim() ?? '';
+                      if (name.isEmpty) return 'Ingresa un nombre de usuario.';
+                      if (name != widget.username && name.length < 3) {
+                        return 'Debe tener al menos 3 caracteres.';
+                      }
+                      return null;
+                    },
                   ),
-                  validator: (value) {
-                    if (value == null || value.trim().isEmpty) {
-                      return 'Ingresa un nombre de usuario.';
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: _emailController,
-                  keyboardType: TextInputType.emailAddress,
-                  textInputAction: widget.isCreating
-                      ? TextInputAction.next
-                      : TextInputAction.done,
-                  decoration: const InputDecoration(
-                    labelText: 'Correo electrónico',
-                    prefixIcon: Icon(Icons.alternate_email_rounded),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _emailController,
+                    enabled: !_saving,
+                    keyboardType: TextInputType.emailAddress,
+                    textInputAction: TextInputAction.next,
+                    autocorrect: false,
+                    decoration: const InputDecoration(
+                      labelText: 'Correo electrónico',
+                      prefixIcon: Icon(Icons.alternate_email_rounded),
+                    ),
+                    validator: (value) {
+                      final email = value?.trim() ?? '';
+                      if (email.isEmpty) {
+                        return 'Ingresa un correo electrónico.';
+                      }
+                      if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+                          .hasMatch(email)) {
+                        return 'Ingresa un correo válido.';
+                      }
+                      return null;
+                    },
                   ),
-                  validator: (value) {
-                    final email = value?.trim() ?? '';
-                    if (email.isEmpty) return 'Ingresa un correo electrónico.';
-                    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
-                        .hasMatch(email)) {
-                      return 'Ingresa un correo válido.';
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: _passwordController,
-                  obscureText: _obscurePassword,
-                  textInputAction: TextInputAction.done,
-                  decoration: InputDecoration(
-                    labelText: widget.isCreating
-                        ? 'Contraseña temporal'
-                        : 'Nueva contraseña (opcional)',
-                    helperText: widget.isCreating
-                        ? 'Mínimo 6 caracteres.'
-                        : 'Déjala vacía para conservar la contraseña actual.',
-                    prefixIcon: const Icon(Icons.lock_outline_rounded),
-                    suffixIcon: IconButton(
-                      tooltip: _obscurePassword
-                          ? 'Mostrar contraseña'
-                          : 'Ocultar contraseña',
-                      onPressed: () =>
-                          setState(() => _obscurePassword = !_obscurePassword),
-                      icon: Icon(
-                        _obscurePassword
-                            ? Icons.visibility_outlined
-                            : Icons.visibility_off_outlined,
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _passwordController,
+                    enabled: !_saving,
+                    obscureText: _obscurePassword,
+                    textInputAction: TextInputAction.next,
+                    decoration: InputDecoration(
+                      labelText: widget.isCreating
+                          ? 'Contraseña temporal'
+                          : 'Nueva contraseña (opcional)',
+                      helperText: widget.isCreating
+                          ? 'Mínimo $_minPasswordLength caracteres, '
+                                'con letras y números.'
+                          : 'Vacía para conservar la actual.',
+                      helperMaxLines: 2,
+                      errorMaxLines: 2,
+                      prefixIcon: const Icon(Icons.lock_outline_rounded),
+                      suffixIcon: IconButton(
+                        tooltip: _obscurePassword
+                            ? 'Mostrar contraseña'
+                            : 'Ocultar contraseña',
+                        onPressed: () => setState(
+                          () => _obscurePassword = !_obscurePassword,
+                        ),
+                        icon: Icon(
+                          _obscurePassword
+                              ? Icons.visibility_outlined
+                              : Icons.visibility_off_outlined,
+                        ),
                       ),
                     ),
+                    validator: (value) => _validatePassword(
+                      value ?? '',
+                      required: widget.isCreating,
+                    ),
                   ),
-                  validator: (value) {
-                    final password = value ?? '';
-                    if (widget.isCreating && password.length < 6) {
-                      return 'La contraseña debe tener al menos 6 caracteres.';
-                    }
-                    if (password.isNotEmpty && password.length < 6) {
-                      return 'La contraseña debe tener al menos 6 caracteres.';
-                    }
-                    return null;
-                  },
-                  onFieldSubmitted: (_) => _submit(),
-                ),
-              ],
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _confirmController,
+                    enabled: !_saving,
+                    obscureText: _obscurePassword,
+                    textInputAction: TextInputAction.done,
+                    decoration: const InputDecoration(
+                      labelText: 'Confirmar contraseña',
+                      prefixIcon: Icon(Icons.lock_reset_rounded),
+                    ),
+                    validator: (value) => value == _passwordController.text
+                        ? null
+                        : 'Las contraseñas no coinciden.',
+                    onFieldSubmitted: (_) => _submit(),
+                  ),
+                  if (_serverError != null) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      _serverError!,
+                      style: TextStyle(color: AppColors.error, fontSize: 13),
+                    ),
+                  ],
+                ],
+              ),
             ),
           ),
         ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancelar'),
-        ),
-        FilledButton.icon(
-          onPressed: _submit,
-          icon: const Icon(Icons.save_outlined, size: 18),
-          label: Text(widget.isCreating ? 'Crear cuenta' : 'Guardar cambios'),
-          style: FilledButton.styleFrom(
-            backgroundColor: AppColors.primary,
-            foregroundColor: Colors.white,
+        actions: [
+          TextButton(
+            onPressed: _saving ? null : () => Navigator.pop(context, false),
+            child: const Text('Cancelar'),
           ),
-        ),
-      ],
+          FilledButton.icon(
+            onPressed: _saving ? null : _submit,
+            icon: _saving
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.save_outlined, size: 18),
+            label: Text(widget.isCreating ? 'Crear cuenta' : 'Guardar cambios'),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              foregroundColor: Colors.white,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
