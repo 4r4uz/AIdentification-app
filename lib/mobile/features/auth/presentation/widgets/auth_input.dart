@@ -144,7 +144,8 @@ class AuthErrorMessages {
         has('already been registered')) {
       return 'Ya existe una cuenta con este correo electrónico.';
     }
-    if ((has('username') && (has('duplicate') || has('already') || has('unique'))) ||
+    if ((has('username') &&
+            (has('duplicate') || has('already') || has('unique'))) ||
         has('23505')) {
       return 'Ese nombre de usuario ya está en uso. Prueba con otro.';
     }

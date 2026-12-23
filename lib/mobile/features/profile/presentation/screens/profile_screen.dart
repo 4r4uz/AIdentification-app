@@ -333,16 +333,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
         _isUploadingImage = true;
         _localAvatarFile = imageFile;
       });
+
+      // cambio de foto de perfil
       final imageUrl = await _profileService.uploadProfilePicture(
         user.id,
         imageFile,
       );
+
+      ProfileRefreshNotifier.notifyProfilePictureUpdated();
 
       if (mounted) {
         setState(() {
           _avatarUrl = imageUrl;
           _localAvatarFile = null;
         });
+
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: const Text('Foto de perfil actualizada'),
@@ -624,10 +629,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         ClipRRect(
                           borderRadius: BorderRadius.circular(8),
                           child: LinearProgressIndicator(
-                            value: !_hasCollectionStats || _totalSpeciesCount == 0
+                            value:
+                                !_hasCollectionStats || _totalSpeciesCount == 0
                                 ? 0
                                 : (_discoveredSpeciesCount / _totalSpeciesCount)
-                                    .clamp(0.0, 1.0),
+                                      .clamp(0.0, 1.0),
                             minHeight: 6,
                             backgroundColor: palette.surfaceMuted,
                             color: palette.primary,
@@ -701,10 +707,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               Text(
                 'La cámara está disponible sin cuenta.',
                 textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: palette.textSecondary,
-                  fontSize: 13,
-                ),
+                style: TextStyle(color: palette.textSecondary, fontSize: 13),
               ),
               const SizedBox(height: 24),
               SizedBox(

@@ -29,7 +29,8 @@ class AuthService {
       if (user != null) {
         if (user.identities == null || user.identities!.isEmpty) {
           throw const AuthException(
-            'Este correo electrónico ya está registrado. Inicia sesión o recupera tu contraseña.',
+            'Este correo electrónico ya está registrado. '
+            'Inicia sesión o recupera tu contraseña.',
           );
         }
 
@@ -162,6 +163,53 @@ class AuthService {
     } catch (e) {
       throw Exception('Error al actualizar la contraseña: ${e.toString()}');
     }
+  }
+
+  /// Comprueba la contraseña actual antes de permitir cambios de cuenta.
+
+  /// Se utiliza el correo de la sesión actual para volver a autenticar
+  Future<void> verifyCurrentPassword(String password) async {
+    final user = _supabaseService.currentUser;
+
+    if (user == null || user.email == null) {
+      throw Exception('No existe una sesión activa.');
+    }
+
+    await _supabaseService.client.auth.signInWithPassword(
+      email: user.email!,
+      password: password,
+    );
+  }
+
+  /// Cambia el nombre de usuario almacenado en profiles.
+  Future<void> changeUsername({
+    required String currentPassword,
+    required String newUsername,
+  }) async {
+    final username = newUsername.trim();
+
+    await verifyCurrentPassword(currentPassword);
+
+    final user = _supabaseService.currentUser;
+
+    if (user == null) {
+      throw Exception('No existe una sesión activa.');
+    }
+
+    await _supabaseService.client
+        .from('profiles')
+        .update({'username': username})
+        .eq('id', user.id);
+  }
+
+  /// Cambia la contraseña después de comprobar la contraseña actual.
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    await verifyCurrentPassword(currentPassword);
+
+    await updatePassword(newPassword);
   }
 
   Future<void> updateProfile({String? username, String? avatarUrl}) async {
