@@ -17,7 +17,10 @@ import '/mobile/core/theme/colors.dart';
 import '/mobile/features/auth/presentation/screens/login_screen.dart';
 import '/mobile/features/auth/presentation/screens/register_screen.dart';
 import '/mobile/features/profile/presentation/screens/profile_settings_screen.dart';
+import '/mobile/features/gamification/data/models/achievement_model.dart';
 import '/mobile/features/gamification/data/models/game_progress_model.dart';
+import '/mobile/features/gamification/presentation/screens/achievements_screen.dart';
+import '/mobile/features/gamification/presentation/widgets/achievement_widgets.dart';
 import '/mobile/features/gamification/presentation/widgets/game_progress_widgets.dart';
 
 class ProfileScreen extends StatefulWidget {
@@ -49,6 +52,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   GameProgressModel? _gameProgress;
   bool _isLoadingGameProgress = false;
   String? _gameProgressError;
+  List<AchievementModel>? _achievements;
+  bool _achievementsFailed = false;
   bool _isLoading = false;
   bool _isUploadingImage = false;
   bool _isFetching = false;
@@ -73,6 +78,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
           _hasCollectionStats = false;
           _gameProgress = null;
           _gameProgressError = null;
+          _achievements = null;
+          _achievementsFailed = false;
           _avatarUrl = null;
           _localAvatarFile = null;
           _loadError = null;
@@ -103,6 +110,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
         _hasCollectionStats = false;
         _gameProgress = null;
         _gameProgressError = null;
+        _achievements = null;
+        _achievementsFailed = false;
         _avatarUrl = null;
         _localAvatarFile = null;
         _loadError = null;
@@ -192,7 +201,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         _hasLoaded = true;
         _isLoading = false;
       });
-      await _loadGameProgress();
+      await Future.wait([_loadGameProgress(), _loadAchievements()]);
     } catch (error) {
       debugPrint('Error cargando el perfil: $error');
       if (mounted) {
@@ -240,6 +249,32 @@ class _ProfileScreenState extends State<ProfileScreen> {
         });
       }
     }
+  }
+
+  Future<void> _loadAchievements() async {
+    final userId = _authService.currentUser?.id;
+    if (userId == null) return;
+
+    if (mounted) setState(() => _achievementsFailed = false);
+    try {
+      final achievements = await ServiceLocator.achievements
+          .getMyAchievements();
+      if (!mounted || _authService.currentUser?.id != userId) return;
+      setState(() => _achievements = achievements);
+      if (achievements != null) showNewAchievements(context, achievements);
+    } catch (error) {
+      debugPrint('Error cargando los logros: $error');
+      if (mounted && _authService.currentUser?.id == userId) {
+        setState(() => _achievementsFailed = true);
+      }
+    }
+  }
+
+  Future<void> _openAchievements() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(builder: (_) => const AchievementsScreen()),
+    );
+    if (mounted) await _loadAchievements();
   }
 
   Future<void> _openSettings() async {
@@ -501,6 +536,33 @@ class _ProfileScreenState extends State<ProfileScreen> {
           )
         else if (_gameProgress != null)
           GameProgressCard(progress: _gameProgress!, showAllRanks: false),
+        const SizedBox(height: 18),
+        _ProfileSectionTitle(icon: Icons.emoji_events_rounded, title: 'Logros'),
+        const SizedBox(height: 12),
+        if (_achievements != null)
+          AchievementsSummaryCard(
+            achievements: _achievements!,
+            onTap: _openAchievements,
+          )
+        else if (_achievementsFailed)
+          Material(
+            color: palette.surface,
+            borderRadius: BorderRadius.circular(20),
+            child: ListTile(
+              leading: Icon(Icons.cloud_off_rounded, color: palette.error),
+              title: const Text('No se pudieron cargar tus logros'),
+              trailing: IconButton(
+                tooltip: 'Reintentar',
+                onPressed: _loadAchievements,
+                icon: const Icon(Icons.refresh_rounded),
+              ),
+            ),
+          )
+        else
+          const Padding(
+            padding: EdgeInsets.all(20),
+            child: Center(child: CircularProgressIndicator()),
+          ),
         const SizedBox(height: 18),
         _ProfileSectionTitle(icon: Icons.star_rounded, title: 'Tu colección'),
         const SizedBox(height: 12),
