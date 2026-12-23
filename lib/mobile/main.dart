@@ -6,6 +6,7 @@ import 'package:rive/rive.dart';
 import '/mobile/app/app.dart';
 import '/supabase/bootstrap.dart';
 import '/mobile/core/theme/theme_controller.dart';
+import '/mobile/core/account_status_watcher.dart';
 
 Future<void> main() async {
   if (kReleaseMode) {
@@ -15,6 +16,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await RiveNative.init();
   await bootstrap();
+  AccountStatusWatcher.instance.start();
   await ThemeController.load();
   runApp(const ProviderScope(child: AnimalPediaApp()));
 }
