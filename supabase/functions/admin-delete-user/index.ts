@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 
 const corsHeaders = {
@@ -45,31 +46,9 @@ Deno.serve(async (req) => {
       throw new Error('No puedes eliminar tu propia cuenta administrativa.');
     }
 
-    const relatedRows = await Promise.all([
-      adminClient.from('detections').select('id', { count: 'exact', head: true }).eq('user_id', userId),
-      adminClient.from('user_trivia_progress').select('user_id', { count: 'exact', head: true }).eq('user_id', userId),
-      adminClient.from('user_achievements').select('user_id', { count: 'exact', head: true }).eq('user_id', userId),
-      adminClient.from('trivia_attempts').select('id', { count: 'exact', head: true }).eq('user_id', userId),
-      adminClient.from('billing_subscriptions').select('id', { count: 'exact', head: true }).eq('user_id', userId),
-      adminClient.from('billing_payments').select('id', { count: 'exact', head: true }).eq('user_id', userId),
-    ]);
-
-    const failedCheck = relatedRows.find((result) => result.error);
-    if (failedCheck?.error) throw failedCheck.error;
-
-    if (relatedRows.some((result) => (result.count ?? 0) > 0)) {
-      throw new Error(
-        'Esta cuenta tiene actividad o historial de facturación asociado. '
-        + 'Desactívala para conservar esos registros.',
-      );
-    }
-
-    const { error: profileDeleteError } = await adminClient
-      .from('profiles')
-      .delete()
-      .eq('id', userId);
-    if (profileDeleteError) throw profileDeleteError;
-
+    // Al borrar el usuario de auth.users:
+    // - profiles, user_trivia_progress, user_achievements y user_trivia_question_state se borran en cascada (ON DELETE CASCADE).
+    // - billing_subscriptions, billing_payments, detections, etc. conservan sus registros con user_id = NULL (ON DELETE SET NULL).
     const { error: authDeleteError } =
       await adminClient.auth.admin.deleteUser(userId);
     if (authDeleteError) throw authDeleteError;
