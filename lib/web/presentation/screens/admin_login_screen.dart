@@ -1,75 +1,39 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/theme/colors.dart';
 import 'admin_dashboard_screen.dart';
+import 'admin_password_recovery.dart';
 
 class AdminLoginScreen extends StatefulWidget {
-  const AdminLoginScreen({super.key});
+  /// Confirmación que se muestra al abrir la pantalla.
+  final String? notice;
+
+  const AdminLoginScreen({super.key, this.notice});
 
   @override
   State<AdminLoginScreen> createState() => _AdminLoginScreenState();
 }
 
 class _AdminLoginScreenState extends State<AdminLoginScreen> {
+  final _formKey = GlobalKey<FormState>();
   final TextEditingController _emailController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
+  late bool _isRestoring;
   bool _isLoading = false;
   bool _obscurePassword = true;
   String? _errorMessage;
+  late String? _notice = widget.notice;
+
+  GoTrueClient get _auth => Supabase.instance.client.auth;
 
   @override
   void initState() {
     super.initState();
-    _restoreAdminSession();
-  }
-
-  Future<void> _restoreAdminSession() async {
-    final user = Supabase.instance.client.auth.currentUser;
-    if (user == null) return;
-
-    try {
-      Map<String, dynamic>? profile;
-      try {
-        profile = await Supabase.instance.client
-            .from('profiles')
-            .select('role, is_active')
-            .eq('id', user.id)
-            .maybeSingle();
-      } on PostgrestException catch (error) {
-        if (error.code != '42703') rethrow;
-        profile = await Supabase.instance.client
-            .from('profiles')
-            .select('role')
-            .eq('id', user.id)
-            .maybeSingle();
-      }
-
-      final role = profile?['role']?.toString();
-      final isActive = profile?['is_active'] != false;
-
-      if (!mounted) return;
-      if (role != 'admin' || !isActive) {
-        await Supabase.instance.client.auth.signOut();
-        if (!mounted) return;
-        setState(() {
-          _errorMessage = !isActive
-              ? 'Tu cuenta está deshabilitada. Contacta al administrador.'
-              : 'Acceso denegado: tu cuenta no tiene permisos de administrador.';
-        });
-        return;
-      }
-
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(builder: (_) => const AdminDashboardScreen()),
-      );
-    } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _errorMessage =
-            'No se pudo validar tu sesión existente. Inicia sesión nuevamente.';
-      });
-    }
+    _isRestoring = _auth.currentUser != null;
+    _openInitialSession();
   }
 
   @override
@@ -79,86 +43,155 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
     super.dispose();
   }
 
-  Future<void> _handleLogin() async {
-    final email = _emailController.text.trim();
-    final password = _passwordController.text.trim();
+  Future<void> _openInitialSession() async {
+    if (await _isPasswordRecovery()) {
+      if (!mounted) return;
+      unawaited(
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute<void>(
+            builder: (_) => const AdminNewPasswordScreen(),
+          ),
+        ),
+      );
+      return;
+    }
+    if (!mounted) return;
 
-    if (email.isEmpty || password.isEmpty) {
-      setState(() => _errorMessage = 'Ingresa tu correo y contraseña.');
+    if (_auth.currentUser == null) {
+      if (_hasUnusedAuthLink(Uri.base)) {
+        setState(
+          () => _errorMessage =
+              'El enlace de recuperación venció, ya se usó o se abrió en otro '
+              'navegador. Solicita uno nuevo.',
+        );
+      }
+      return;
+    }
+    await _restoreAdminSession();
+  }
+
+  /// Indica si la sesión actual viene del correo de recuperación.
+  ///
+  /// Supabase procesa el enlace antes de mostrar esta pantalla y repite los
+  /// eventos anteriores a cada suscriptor nuevo.
+  Future<bool> _isPasswordRecovery() async {
+    var isRecovery = false;
+    final subscription = _auth.onAuthStateChange.listen((state) {
+      switch (state.event) {
+        case AuthChangeEvent.passwordRecovery:
+          isRecovery = true;
+        case AuthChangeEvent.signedIn:
+        case AuthChangeEvent.signedOut:
+          isRecovery = false;
+        default:
+          break;
+      }
+    }, onError: (Object _) {});
+    await Future<void>.delayed(Duration.zero);
+    await subscription.cancel();
+    return isRecovery && _auth.currentSession != null;
+  }
+
+  /// Supabase limpia estos parámetros solo cuando el enlace funciona.
+  bool _hasUnusedAuthLink(Uri uri) => const [
+    'code',
+    'error',
+    'error_code',
+  ].any(uri.queryParameters.containsKey);
+
+  Future<Map<String, dynamic>?> _loadProfile(String userId) async {
+    final profiles = Supabase.instance.client.from('profiles');
+    try {
+      return await profiles
+          .select('role, is_active')
+          .eq('id', userId)
+          .maybeSingle();
+    } on PostgrestException catch (error) {
+      if (error.code != '42703') rethrow;
+      return await profiles.select('role').eq('id', userId).maybeSingle();
+    }
+  }
+
+  /// Abre el panel si la cuenta es de un administrador activo.
+  ///
+  /// En otro caso cierra la sesión y explica el motivo.
+  Future<void> _enterIfAdmin(String userId) async {
+    final profile = await _loadProfile(userId).timeout(adminAuthTimeout);
+    final isActive = profile?['is_active'] != false;
+    final isAdmin = profile?['role']?.toString() == 'admin';
+
+    if (!isActive || !isAdmin) {
+      await _auth.signOut();
+      if (!mounted) return;
+      setState(
+        () => _errorMessage = !isActive
+            ? 'Tu cuenta está deshabilitada. Contacta al administrador.'
+            : 'Acceso denegado: tu cuenta no tiene permisos de administrador.',
+      );
       return;
     }
 
+    if (!mounted) return;
+    unawaited(
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute<void>(builder: (_) => const AdminDashboardScreen()),
+      ),
+    );
+  }
+
+  Future<void> _restoreAdminSession() async {
+    try {
+      await _enterIfAdmin(_auth.currentUser!.id);
+    } catch (_) {
+      if (!mounted) return;
+      setState(
+        () => _errorMessage =
+            'No se pudo validar tu sesión existente. Inicia sesión nuevamente.',
+      );
+    } finally {
+      if (mounted) setState(() => _isRestoring = false);
+    }
+  }
+
+  Future<void> _handleLogin() async {
+    if (_isLoading) return;
     setState(() {
-      _isLoading = true;
       _errorMessage = null;
+      _notice = null;
     });
+    if (!_formKey.currentState!.validate()) return;
+    setState(() => _isLoading = true);
 
     try {
-      final supabase = Supabase.instance.client;
-      final response = await supabase.auth.signInWithPassword(
-        email: email,
-        password: password,
-      );
-
+      final response = await _auth
+          .signInWithPassword(
+            email: _emailController.text.trim(),
+            password: _passwordController.text,
+          )
+          .timeout(adminAuthTimeout);
       final user = response.user;
       if (response.session == null || user == null) {
-        setState(() => _errorMessage = 'No se pudo iniciar sesión.');
-        return;
-      }
-
-      Map<String, dynamic>? profile;
-      try {
-        profile = await supabase
-            .from('profiles')
-            .select('role, is_active')
-            .eq('id', user.id)
-            .maybeSingle();
-      } on PostgrestException catch (error) {
-        if (error.code != '42703') rethrow;
-        profile = await supabase
-            .from('profiles')
-            .select('role')
-            .eq('id', user.id)
-            .maybeSingle();
-      }
-
-      final role = profile?['role']?.toString();
-      final isActive = profile?['is_active'] != false;
-
-      if (!isActive) {
-        await supabase.auth.signOut();
         if (mounted) {
-          setState(() {
-            _errorMessage =
-                'Tu cuenta está deshabilitada. Contacta al administrador.';
-          });
+          setState(() => _errorMessage = 'No se pudo iniciar sesión.');
         }
         return;
       }
-
-      if (role != 'admin') {
-        await supabase.auth.signOut();
-        if (mounted) {
-          setState(() {
-            _errorMessage = 'Acceso denegado: tu cuenta no tiene permisos de administrador.';
-          });
-        }
-        return;
-      }
-
-      if (mounted) {
-        Navigator.of(context).pushReplacement(
-          MaterialPageRoute(builder: (_) => const AdminDashboardScreen()),
-        );
-      }
-    } on AuthException {
-      if (mounted) {
-        setState(() => _errorMessage = 'Correo o contraseña incorrectos.');
-      }
-    } catch (_) {
+      await _enterIfAdmin(user.id);
+    } on PostgrestException {
       if (mounted) {
         setState(
-          () => _errorMessage = 'Error de conexión al validar credenciales.',
+          () => _errorMessage =
+              'No se pudieron validar los permisos de tu cuenta. Inténtalo '
+              'nuevamente.',
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(
+          () => _errorMessage = adminAuthErrorMessage(
+            error,
+            fallback: 'No se pudo iniciar sesión. Inténtalo nuevamente.',
+          ),
         );
       }
     } finally {
@@ -166,178 +199,125 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
     }
   }
 
+  Future<void> _openForgotPassword() async {
+    setState(() {
+      _errorMessage = null;
+      _notice = null;
+    });
+    await showDialog<void>(
+      context: context,
+      builder: (_) => AdminForgotPasswordDialog(
+        initialEmail: _emailController.text.trim(),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(20),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 460),
-            child: _buildLoginCard(),
+    return AdminAuthCard(
+      title: 'Panel administrativo',
+      subtitle: 'Ingresa con tu cuenta de administrador.',
+      child: _isRestoring ? _buildRestoring() : _buildForm(),
+    );
+  }
+
+  Widget _buildRestoring() {
+    return Row(
+      children: [
+        SizedBox(
+          width: 20,
+          height: 20,
+          child: CircularProgressIndicator(
+            strokeWidth: 2.2,
+            color: AppColors.primary,
           ),
         ),
-      ),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Text(
+            'Validando tu sesión…',
+            style: TextStyle(color: AppColors.textPrimary, fontSize: 15),
+          ),
+        ),
+      ],
     );
   }
 
-  Widget _buildLoginCard() {
-    return Container(
-      padding: EdgeInsets.symmetric(
-        horizontal: MediaQuery.sizeOf(context).width < 400 ? 22 : 44,
-        vertical: 40,
-      ),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.divider),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            'Acceso administrativo',
-            style: TextStyle(
-              color: AppColors.textPrimary,
-              fontSize: 24,
-              fontWeight: FontWeight.w700,
+  Widget _buildForm() {
+    return Form(
+      key: _formKey,
+      child: AutofillGroup(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (_errorMessage != null) ...[
+              AdminAuthBanner(message: _errorMessage!),
+              const SizedBox(height: 18),
+            ] else if (_notice != null) ...[
+              AdminAuthBanner(message: _notice!, isError: false),
+              const SizedBox(height: 18),
+            ],
+            TextFormField(
+              controller: _emailController,
+              enabled: !_isLoading,
+              keyboardType: TextInputType.emailAddress,
+              textInputAction: TextInputAction.next,
+              autofillHints: const [AutofillHints.email],
+              autocorrect: false,
+              validator: validateAdminEmail,
+              style: TextStyle(color: AppColors.textPrimary, fontSize: 15),
+              decoration: adminAuthInputDecoration(
+                label: 'Correo electrónico',
+                icon: Icons.alternate_email_rounded,
+              ),
             ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'Iniciar sesión',
-            style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
-          ),
-          const SizedBox(height: 26),
-
-          if (_errorMessage != null) ...[
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                color: AppColors.error.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(
-                  color: AppColors.error.withValues(alpha: 0.4),
+            const SizedBox(height: 14),
+            TextFormField(
+              controller: _passwordController,
+              enabled: !_isLoading,
+              obscureText: _obscurePassword,
+              autofillHints: const [AutofillHints.password],
+              validator: (value) => value == null || value.isEmpty
+                  ? 'Ingresa tu contraseña'
+                  : null,
+              onFieldSubmitted: (_) => _handleLogin(),
+              style: TextStyle(color: AppColors.textPrimary, fontSize: 15),
+              decoration: adminAuthInputDecoration(
+                label: 'Contraseña',
+                icon: Icons.lock_outline_rounded,
+                suffixIcon: IconButton(
+                  tooltip: _obscurePassword
+                      ? 'Mostrar contraseña'
+                      : 'Ocultar contraseña',
+                  onPressed: () =>
+                      setState(() => _obscurePassword = !_obscurePassword),
+                  icon: Icon(
+                    _obscurePassword
+                        ? Icons.visibility_off_outlined
+                        : Icons.visibility_outlined,
+                    color: AppColors.textSecondary,
+                    size: 20,
+                  ),
                 ),
               ),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.error_outline_rounded,
-                    color: AppColors.error,
-                    size: 18,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      _errorMessage!,
-                      style: TextStyle(color: AppColors.error, fontSize: 12),
-                    ),
-                  ),
-                ],
+            ),
+            const SizedBox(height: 6),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                onPressed: _isLoading ? null : _openForgotPassword,
+                child: const Text('¿Olvidaste tu contraseña?'),
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
+            AdminAuthButton(
+              label: 'Iniciar sesión',
+              loadingLabel: 'Validando acceso…',
+              isLoading: _isLoading,
+              onPressed: _handleLogin,
+            ),
           ],
-          TextField(
-            controller: _emailController,
-            keyboardType: TextInputType.emailAddress,
-            textInputAction: TextInputAction.next,
-            style: TextStyle(color: AppColors.textPrimary, fontSize: 14),
-            decoration: _inputDecoration(
-              label: 'Correo',
-              icon: Icons.alternate_email_rounded,
-            ),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _passwordController,
-            obscureText: _obscurePassword,
-            onSubmitted: (_) => _isLoading ? null : _handleLogin(),
-            style: TextStyle(color: AppColors.textPrimary, fontSize: 14),
-            decoration: _inputDecoration(
-              label: 'Contraseña',
-              icon: Icons.lock_outline_rounded,
-              suffixIcon: IconButton(
-                icon: Icon(
-                  _obscurePassword
-                      ? Icons.visibility_off_outlined
-                      : Icons.visibility_outlined,
-                  color: AppColors.textSecondary,
-                  size: 19,
-                ),
-                onPressed: () =>
-                    setState(() => _obscurePassword = !_obscurePassword),
-              ),
-            ),
-          ),
-          const SizedBox(height: 20),
-          SizedBox(
-            height: 50,
-            child: ElevatedButton(
-              onPressed: _isLoading ? null : _handleLogin,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: Colors.white,
-                disabledBackgroundColor: AppColors.primary.withValues(
-                  alpha: 0.4,
-                ),
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-              child: _isLoading
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2.2,
-                        color: Colors.white,
-                      ),
-                    )
-                  : const Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(
-                          'Iniciar sesión',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 14,
-                          ),
-                        ),
-                      ],
-                    ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  InputDecoration _inputDecoration({
-    required String label,
-    required IconData icon,
-    Widget? suffixIcon,
-  }) {
-    return InputDecoration(
-      labelText: label,
-      floatingLabelBehavior: FloatingLabelBehavior.never,
-      labelStyle: TextStyle(color: AppColors.textSecondary, fontSize: 13),
-      prefixIcon: Icon(icon, color: AppColors.textSecondary, size: 19),
-      suffixIcon: suffixIcon,
-      filled: true,
-      fillColor: AppColors.surfaceElevated,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(11),
-        borderSide: BorderSide(color: AppColors.divider),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(11),
-        borderSide: BorderSide(color: AppColors.primary, width: 1.5),
+        ),
       ),
     );
   }

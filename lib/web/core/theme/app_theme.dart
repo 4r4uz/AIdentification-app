@@ -13,6 +13,8 @@ class AppTheme {
     scaffoldBackgroundColor: AppColors.background,
     colorScheme: ColorScheme.fromSeed(
       seedColor: AppColors.primary,
+      primary: AppColors.primary,
+      onPrimary: AppColors.onPrimary,
       brightness: Brightness.light,
       surface: AppColors.surface,
       error: AppColors.error,
@@ -47,7 +49,7 @@ class AppTheme {
     elevatedButtonTheme: ElevatedButtonThemeData(
       style: ElevatedButton.styleFrom(
         backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
+        foregroundColor: AppColors.onPrimary,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(buttonRadius),
         ),
@@ -58,38 +60,40 @@ class AppTheme {
   static ThemeData get darkTheme => ThemeData(
     useMaterial3: true,
     brightness: Brightness.dark,
-    scaffoldBackgroundColor: const Color(0xFF121212),
+    scaffoldBackgroundColor: const Color(0xFF100D18),
     colorScheme: ColorScheme.fromSeed(
       seedColor: AppColors.primary,
+      primary: AppColors.primary,
+      onPrimary: AppColors.onPrimary,
       brightness: Brightness.dark,
-      surface: const Color(0xFF1E1E1E),
+      surface: const Color(0xFF191423),
       error: AppColors.error,
     ),
-    cardColor: const Color(0xFF1E1E1E),
-    canvasColor: const Color(0xFF121212),
-    dividerColor: const Color(0xFF333333),
+    cardColor: const Color(0xFF191423),
+    canvasColor: const Color(0xFF100D18),
+    dividerColor: const Color(0xFF2E2640),
     appBarTheme: const AppBarTheme(
-      backgroundColor: Color(0xFF121212),
-      foregroundColor: Color(0xFFF5F5F5),
+      backgroundColor: Color(0xFF100D18),
+      foregroundColor: Color(0xFFF3EFFA),
       surfaceTintColor: Colors.transparent,
       elevation: 0,
     ),
     inputDecorationTheme: const InputDecorationTheme(
       filled: true,
-      fillColor: Color(0xFF242424),
+      fillColor: Color(0xFF211A2D),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.all(Radius.circular(buttonRadius)),
-        borderSide: BorderSide(color: Color(0xFF333333)),
+        borderSide: BorderSide(color: Color(0xFF2E2640)),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.all(Radius.circular(buttonRadius)),
-        borderSide: BorderSide(color: Color(0xFF60A5FA), width: 1.5),
+        borderSide: BorderSide(color: Color(0xFF8B5CF6), width: 1.5),
       ),
     ),
     elevatedButtonTheme: ElevatedButtonThemeData(
       style: ElevatedButton.styleFrom(
-        backgroundColor: const Color(0xFF60A5FA),
-        foregroundColor: const Color(0xFF171717),
+        backgroundColor: const Color(0xFF8B5CF6),
+        foregroundColor: const Color(0xFF100D18),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(buttonRadius),
         ),

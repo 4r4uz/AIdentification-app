@@ -13,6 +13,7 @@ import '/mobile/features/profile/data/services/profile_refresh_notifier.dart';
 import '/mobile/features/profile/presentation/screens/profile_settings_screen.dart';
 import '/mobile/features/gamification/data/models/game_progress_model.dart';
 import '/mobile/features/gamification/presentation/screens/game_progress_screen.dart';
+import '/mobile/features/gamification/presentation/widgets/achievement_widgets.dart';
 import '/mobile/features/gamification/presentation/widgets/game_progress_widgets.dart';
 import '/mobile/features/trivia/presentation/screens/trivia_screen.dart';
 import '/mobile/features/gallery/data/models/species_fact_model.dart';
@@ -126,6 +127,7 @@ class _HomeScreenState extends State<HomeScreen> {
         _gameProgressFuture = _loadGameProgress();
       });
     }
+    if (context.mounted) await announceNewAchievements(context);
   }
 
   void _openSettings(BuildContext context) {

@@ -11,6 +11,8 @@ import '/mobile/features/home/presentation/screens/home_screen.dart';
 import '/mobile/features/camera/presentation/screens/camera_screen.dart';
 import '/mobile/features/map/presentation/screens/sightings_map_screen.dart';
 import '/mobile/features/gallery/presentation/screens/gallery_screen.dart';
+import '/mobile/features/gamification/presentation/widgets/achievement_widgets.dart';
+import '/mobile/features/profile/data/services/profile_refresh_notifier.dart';
 import '/mobile/features/profile/presentation/screens/profile_screen.dart';
 import '/mobile/features/subscription/presentation/screens/subscription_screen.dart';
 import '/mobile/core/theme/colors.dart';
@@ -54,12 +56,18 @@ class _BottomNavigationState extends State<BottomNavigation> {
         setState(() => _isAuthenticated = _authService.isAuthenticated);
       }
     });
+    ProfileRefreshNotifier.detectionSaved.addListener(_onDetectionSaved);
   }
 
   @override
   void dispose() {
     _authSubscription.cancel();
+    ProfileRefreshNotifier.detectionSaved.removeListener(_onDetectionSaved);
     super.dispose();
+  }
+
+  void _onDetectionSaved() {
+    if (mounted) unawaited(announceNewAchievements(context));
   }
 
   List<Widget> get _screens => [

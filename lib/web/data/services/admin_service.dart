@@ -6,6 +6,15 @@ import '../../../supabase/supabase_service.dart';
 import '../models/billing_admin_page.dart';
 import '../../../shared/geo/chile_region.dart';
 
+/// Supabase no informa un error cuando las políticas de acceso impiden editar
+/// o eliminar un logro: responde sin filas modificadas.
+class AchievementNotChangedException implements Exception {
+  const AchievementNotChangedException();
+
+  @override
+  String toString() => 'Supabase no modificó ningún logro.';
+}
+
 /// Modelo tipado para las estadísticas del dashboard administrativo.
 class DashboardStats {
   final int totalDetections;
@@ -749,10 +758,20 @@ class AdminService {
   }
 
   Future<void> updateAchievement(int id, Map<String, dynamic> data) async {
-    await _client.from('achievements').update(data).eq('id', id);
+    final updated = await _client
+        .from('achievements')
+        .update(data)
+        .eq('id', id)
+        .select('id');
+    if (updated.isEmpty) throw const AchievementNotChangedException();
   }
 
   Future<void> deleteAchievement(int id) async {
-    await _client.from('achievements').delete().eq('id', id);
+    final deleted = await _client
+        .from('achievements')
+        .delete()
+        .eq('id', id)
+        .select('id');
+    if (deleted.isEmpty) throw const AchievementNotChangedException();
   }
 }
